@@ -12,6 +12,7 @@ name = "Kucult"
 path = "src/main.rs"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -20,3 +21,6 @@ tempfile = "3"
 opt-level = 3
 lto = true
 strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
