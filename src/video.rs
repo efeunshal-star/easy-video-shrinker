@@ -77,3 +77,102 @@ mod tests {
         assert_eq!(a.last().unwrap(), &OsString::from("Çekim/şenlik 1_kucuk.mp4"));
     }
 }
+
+
+/// `  Duration: 00:01:02.50, start: ...` → 62.5
+pub fn parse_duration(stderr_line: &str) -> Option<f64> {
+    let rest = stderr_line.trim_start().strip_prefix("Duration: ")?;
+    let t = rest.split(',').next()?.trim();
+    let mut parts = t.split(':');
+    let h: f64 = parts.next()?.parse().ok()?;
+    let m: f64 = parts.next()?.parse().ok()?;
+    let sec: f64 = parts.next()?.parse().ok()?;
+    Some(h * 3600.0 + m * 60.0 + sec)
+}
+
+/// `out_time_us=1500000` → 1500000
+pub fn parse_progress_us(stdout_line: &str) -> Option<u64> {
+    stdout_line.trim().strip_prefix("out_time_us=")?.parse().ok()
+}
+
+/// Videoyu ffmpeg ile küçültür. `on_progress` 0.0–1.0 arası değer alır.
+/// Başarısız olursa yarım kalan çıktı dosyası silinir.
+pub fn shrink_video(
+    ffmpeg: &Path,
+    preset: Preset,
+    input: &Path,
+    output: &Path,
+    on_progress: &mut dyn FnMut(f32),
+) -> Result<(), String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Mutex};
+
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(ffmpeg_args(preset, input, output))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|_| "Video aracı başlatılamadı".to_string())?;
+
+    let duration = Arc::new(Mutex::new(None::<f64>));
+    let stderr = child.stderr.take().expect("stderr");
+    let dur2 = Arc::clone(&duration);
+    let err_thread = std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Some(d) = parse_duration(&line) {
+                let mut g = dur2.lock().unwrap();
+                if g.is_none() && d > 0.0 {
+                    *g = Some(d);
+                }
+            }
+        }
+    });
+
+    let stdout = child.stdout.take().expect("stdout");
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        if let Some(us) = parse_progress_us(&line) {
+            if let Some(d) = *duration.lock().unwrap() {
+                on_progress((us as f64 / (d * 1e6)).clamp(0.0, 1.0) as f32);
+            }
+        } else if line.trim() == "progress=end" {
+            on_progress(1.0);
+        }
+    }
+    let status = child.wait().map_err(|_| "Video aracı yanıt vermedi".to_string())?;
+    let _ = err_thread.join();
+
+    if status.success() && output.exists() {
+        Ok(())
+    } else {
+        let _ = std::fs::remove_file(output);
+        Err("Video işlenemedi (dosya bozuk olabilir)".into())
+    }
+}
+
+#[cfg(test)]
+mod parse_tests {
+    use super::*;
+
+    #[test]
+    fn duration_is_parsed_from_stderr() {
+        assert_eq!(parse_duration("  Duration: 00:01:02.50, start: 0.000000, bitrate: 1 kb/s"), Some(62.5));
+        assert_eq!(parse_duration("  Duration: 01:00:00.00, start: 0"), Some(3600.0));
+        assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
+        assert_eq!(parse_duration("Stream #0:0: Video"), None);
+    }
+
+    #[test]
+    fn progress_is_parsed_from_stdout() {
+        assert_eq!(parse_progress_us("out_time_us=1500000"), Some(1_500_000));
+        assert_eq!(parse_progress_us("out_time_us=N/A"), None);
+        assert_eq!(parse_progress_us("frame=10"), None);
+    }
+}
