@@ -125,15 +125,21 @@ fn attach_to_kill_on_exit_job(child: &std::process::Child) {
     }
 }
 
-/// ffmpeg'in stderr çıktısını sonuna kadar okur ve ilk geçerli süreyi `duration`a yazar.
-pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Option<f64>>) {
+/// ffmpeg'in stderr çıktısını sonuna kadar okur, ilk geçerli süreyi `duration`a yazar
+/// ve hata mesajı için son satırları döndürür.
+pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Option<f64>>) -> String {
+    let mut tail: std::collections::VecDeque<String> = std::collections::VecDeque::new();
     use std::io::{BufRead, BufReader};
     // Türkçe olmayan (UTF-8 dışı) baytlarda durmamak için kayıplı çeviri:
     // okumayı bırakırsak ffmpeg dolu boruda takılıp kalır.
     let mut reader = BufReader::new(stderr);
     let mut buf = Vec::new();
     while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
-        let line = String::from_utf8_lossy(&buf);
+        let line = String::from_utf8_lossy(&buf).into_owned();
+        if tail.len() == 30 {
+            tail.pop_front();
+        }
+        tail.push_back(line.clone());
         if let Some(d) = parse_duration(&line) {
             let mut g = duration.lock().unwrap();
             if g.is_none() && d > 0.0 {
@@ -142,6 +148,7 @@ pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Optio
         }
         buf.clear();
     }
+    tail.into_iter().collect()
 }
 
 /// Videoyu ffmpeg ile küçültür. `on_progress` 0.0–1.0 arası değer alır.
@@ -190,13 +197,13 @@ pub fn shrink_video(
         }
     }
     let status = child.wait().map_err(|_| "Video aracı yanıt vermedi".to_string())?;
-    let _ = err_thread.join();
+    let stderr_tail = err_thread.join().unwrap_or_default();
 
     if status.success() && output.exists() {
         Ok(())
     } else {
         let _ = std::fs::remove_file(output);
-        Err("Video işlenemedi (dosya bozuk olabilir)".into())
+        Err(crate::errors::ffmpeg_error_message(&stderr_tail))
     }
 }
 

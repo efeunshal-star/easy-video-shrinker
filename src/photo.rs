@@ -27,11 +27,18 @@ pub fn shrink_photo(input: &Path, output: &Path) -> Result<(), String> {
     }
     let rgb = img.to_rgb8();
     let write = || -> Result<(), String> {
-        let file = std::fs::File::create(output).map_err(|_| "Çıktı dosyası yazılamadı".to_string())?;
+        use crate::errors::io_error_message;
+        let file = std::fs::File::create(output)
+            .map_err(|e| io_error_message(&e, "Çıktı dosyası yazılamadı"))?;
         let mut w = std::io::BufWriter::new(file);
         JpegEncoder::new_with_quality(&mut w, JPEG_QUALITY)
             .encode_image(&rgb)
-            .map_err(|_| "Fotoğraf kaydedilemedi".to_string())
+            .map_err(|e| match e {
+                image::ImageError::IoError(io) => io_error_message(&io, "Fotoğraf kaydedilemedi"),
+                _ => "Fotoğraf kaydedilemedi".to_string(),
+            })?;
+        use std::io::Write;
+        w.flush().map_err(|e| io_error_message(&e, "Fotoğraf kaydedilemedi"))
     };
     write().inspect_err(|_| {
         let _ = std::fs::remove_file(output);
