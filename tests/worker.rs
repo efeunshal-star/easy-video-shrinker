@@ -1,0 +1,32 @@
+use kucult::video::Preset;
+use kucult::worker::{spawn, Event, UNSUPPORTED_MSG};
+use std::process::Command;
+
+#[test]
+fn queue_processes_in_order_and_skips_unsupported() {
+    let d = tempfile::tempdir().unwrap();
+    let png = d.path().join("foto.png");
+    image::RgbImage::new(64, 48).save(&png).unwrap();
+    let doc = d.path().join("belge.docx");
+    std::fs::write(&doc, b"x").unwrap();
+    let vid = d.path().join("klip.mp4");
+    assert!(Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+               "testsrc=size=320x240:rate=25:duration=1", "-c:v", "libx264", "-preset", "ultrafast"])
+        .arg(&vid)
+        .status()
+        .unwrap()
+        .success());
+
+    let rx = spawn(vec![png.clone(), doc, vid.clone()], Preset::Instagram);
+    let events: Vec<Event> = rx.iter().filter(|e| !matches!(e, Event::Progress { .. })).collect();
+
+    assert_eq!(events.len(), 6, "{events:?}");
+    assert_eq!(events[0], Event::Started { idx: 0 });
+    assert!(matches!(&events[1], Event::Done { idx: 0, out, .. } if out == &d.path().join("foto_kucuk.jpg")));
+    assert_eq!(events[2], Event::Failed { idx: 1, msg: UNSUPPORTED_MSG.into() });
+    assert_eq!(events[3], Event::Started { idx: 2 });
+    assert!(matches!(&events[4], Event::Done { idx: 2, out, before, after }
+        if out == &d.path().join("klip_kucuk.mp4") && *before > 0 && *after > 0));
+    assert_eq!(events[5], Event::AllDone);
+}
