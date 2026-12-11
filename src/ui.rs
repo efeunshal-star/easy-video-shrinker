@@ -166,6 +166,11 @@ impl App {
     }
 }
 
+/// Küçültülmeyi bekleyen dosya var mı? ("Küçült" düğmesi buna göre açılır.)
+fn has_pending(items: &[Item]) -> bool {
+    items.iter().any(|i| matches!(i.status, Status::Waiting))
+}
+
 fn open_folder(file: &Path) {
     #[cfg(windows)]
     {
@@ -299,7 +304,7 @@ impl eframe::App for App {
 
                 ui.add_space(6.0);
                 let label = if running { "Küçültülüyor…" } else { "Küçült" };
-                if big_button(ui, label, GREEN, !running && !self.items.is_empty()).clicked() {
+                if big_button(ui, label, GREEN, !running && has_pending(&self.items)).clicked() {
                     self.start();
                 }
 
@@ -392,6 +397,21 @@ impl eframe::App for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn item(status: Status) -> Item {
+        Item { path: PathBuf::from("a.mp4"), size: 1, status }
+    }
+
+    #[test]
+    fn start_is_only_possible_with_waiting_files() {
+        assert!(!has_pending(&[]));
+        assert!(has_pending(&[item(Status::Waiting)]));
+        let finished = [
+            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1 }),
+            item(Status::Failed("Desteklenmeyen dosya".into())),
+        ];
+        assert!(!has_pending(&finished), "bitmiş liste yeniden küçültülmemeli");
+    }
 
     #[test]
     fn sizes_are_human_readable() {

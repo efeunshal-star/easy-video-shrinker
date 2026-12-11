@@ -12,7 +12,7 @@ name = "Kucult"
 path = "src/main.rs"
 
 [dependencies]
-eframe = "0.38.0"
+eframe = { version = "0.38.0", features = ["glow"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rfd = "0.18.0"
 ruzstd = "0.9.1"
@@ -28,3 +28,6 @@ strip = true
 
 [profile.dev.package."*"]
 opt-level = 2
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

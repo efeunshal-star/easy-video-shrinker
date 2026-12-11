@@ -95,6 +95,55 @@ pub fn parse_progress_us(stdout_line: &str) -> Option<u64> {
     stdout_line.trim().strip_prefix("out_time_us=")?.parse().ok()
 }
 
+/// Pencere kapanınca (program bitince) ffmpeg'in de kapanması için süreci
+/// "kapanınca öldür" ayarlı bir Windows iş nesnesine bağlar.
+#[cfg(windows)]
+fn attach_to_kill_on_exit_job(child: &std::process::Child) {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::JobObjects::*;
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return 0;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        job as usize
+    });
+    if job != 0 {
+        unsafe {
+            AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+        }
+    }
+}
+
+/// ffmpeg'in stderr çıktısını sonuna kadar okur ve ilk geçerli süreyi `duration`a yazar.
+pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Option<f64>>) {
+    use std::io::{BufRead, BufReader};
+    // Türkçe olmayan (UTF-8 dışı) baytlarda durmamak için kayıplı çeviri:
+    // okumayı bırakırsak ffmpeg dolu boruda takılıp kalır.
+    let mut reader = BufReader::new(stderr);
+    let mut buf = Vec::new();
+    while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+        let line = String::from_utf8_lossy(&buf);
+        if let Some(d) = parse_duration(&line) {
+            let mut g = duration.lock().unwrap();
+            if g.is_none() && d > 0.0 {
+                *g = Some(d);
+            }
+        }
+        buf.clear();
+    }
+}
+
 /// Videoyu ffmpeg ile küçültür. `on_progress` 0.0–1.0 arası değer alır.
 /// Başarısız olursa yarım kalan çıktı dosyası silinir.
 pub fn shrink_video(
@@ -122,19 +171,13 @@ pub fn shrink_video(
         .spawn()
         .map_err(|_| "Video aracı başlatılamadı".to_string())?;
 
+    #[cfg(windows)]
+    attach_to_kill_on_exit_job(&child);
+
     let duration = Arc::new(Mutex::new(None::<f64>));
     let stderr = child.stderr.take().expect("stderr");
     let dur2 = Arc::clone(&duration);
-    let err_thread = std::thread::spawn(move || {
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if let Some(d) = parse_duration(&line) {
-                let mut g = dur2.lock().unwrap();
-                if g.is_none() && d > 0.0 {
-                    *g = Some(d);
-                }
-            }
-        }
-    });
+    let err_thread = std::thread::spawn(move || scan_stderr(stderr, &dur2));
 
     let stdout = child.stdout.take().expect("stdout");
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -167,6 +210,14 @@ mod parse_tests {
         assert_eq!(parse_duration("  Duration: 01:00:00.00, start: 0"), Some(3600.0));
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
         assert_eq!(parse_duration("Stream #0:0: Video"), None);
+    }
+
+    #[test]
+    fn stderr_scan_survives_non_utf8_metadata() {
+        let data: &[u8] = b"    title           : G\xfcn\xfc\n  Duration: 00:00:10.00, start: 0.000000\n";
+        let dur = std::sync::Mutex::new(None);
+        scan_stderr(data, &dur);
+        assert_eq!(*dur.lock().unwrap(), Some(10.0));
     }
 
     #[test]
