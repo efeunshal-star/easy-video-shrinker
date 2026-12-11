@@ -15,6 +15,7 @@ path = "src/main.rs"
 eframe = "0.38.0"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rfd = "0.18.0"
+ruzstd = "0.9.1"
 
 [dev-dependencies]
 tempfile = "3"
