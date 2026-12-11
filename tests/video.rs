@@ -1,6 +1,7 @@
 use kucult::video::{shrink_video, Preset};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 
 fn make_clip(dir: &Path, name: &str, w: u32, h: u32, extra: &[&str]) -> PathBuf {
     let raw = dir.join(format!("raw_{name}"));
@@ -48,7 +49,7 @@ fn dir() -> tempfile::TempDir {
 fn run(preset: Preset, input: &Path) -> (PathBuf, f32) {
     let out = input.with_file_name("çıktı_kucuk.mp4");
     let mut last = 0.0f32;
-    shrink_video(Path::new("ffmpeg"), preset, input, &out, &mut |f| last = f).unwrap();
+    shrink_video(Path::new("ffmpeg"), preset, input, &out, &AtomicBool::new(false), &mut |f| last = f).unwrap();
     (out, last)
 }
 
@@ -91,7 +92,17 @@ fn corrupt_video_fails_and_leaves_no_output() {
     let i = d.path().join("şenlik klasörü").join("bozuk.mp4");
     std::fs::write(&i, b"video degil").unwrap();
     let out = i.with_file_name("bozuk_kucuk.mp4");
-    let r = shrink_video(Path::new("ffmpeg"), Preset::Instagram, &i, &out, &mut |_| {});
+    let r = shrink_video(Path::new("ffmpeg"), Preset::Instagram, &i, &out, &AtomicBool::new(false), &mut |_| {});
     assert!(r.is_err());
+    assert!(!out.exists());
+}
+
+#[test]
+fn cancelled_video_stops_and_leaves_no_output() {
+    let d = dir();
+    let i = make_clip(&d.path().join("şenlik klasörü"), "uzun.mp4", 3840, 2160, &[]);
+    let out = i.with_file_name("uzun_kucuk.mp4");
+    let r = shrink_video(Path::new("ffmpeg"), Preset::YouTube, &i, &out, &AtomicBool::new(true), &mut |_| {});
+    assert_eq!(r, Err(kucult::errors::CANCELLED.to_string()));
     assert!(!out.exists());
 }

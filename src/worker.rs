@@ -3,6 +3,8 @@ use crate::media::{classify, output_path, MediaKind};
 use crate::photo::shrink_photo;
 use crate::video::{shrink_video, Preset};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11,17 +13,22 @@ pub enum Event {
     Progress { idx: usize, frac: f32 },
     Done { idx: usize, out: PathBuf, before: u64, after: u64 },
     Failed { idx: usize, msg: String },
+    /// Kullanıcı durdurdu; bu dosya yarım kaldı (yeniden "Bekliyor" olur).
+    Cancelled { idx: usize },
     AllDone,
 }
 
 pub const UNSUPPORTED_MSG: &str = "Desteklenmeyen dosya";
 
 /// Dosyaları ayrı bir iş parçacığında sırayla küçültür; olayları kanala yollar.
-pub fn spawn(files: Vec<PathBuf>, preset: Preset) -> Receiver<Event> {
+pub fn spawn(files: Vec<PathBuf>, preset: Preset, cancel: Arc<AtomicBool>) -> Receiver<Event> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut ffmpeg: Option<Result<PathBuf, String>> = None;
         for (idx, input) in files.iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
             let kind = classify(input);
             if kind == MediaKind::Unsupported {
                 let _ = tx.send(Event::Failed { idx, msg: UNSUPPORTED_MSG.into() });
@@ -34,7 +41,7 @@ pub fn spawn(files: Vec<PathBuf>, preset: Preset) -> Receiver<Event> {
                 _ => match ffmpeg.get_or_insert_with(ffmpeg_path) {
                     Ok(bin) => {
                         let tx2 = tx.clone();
-                        shrink_video(bin, preset, input, &out, &mut |frac| {
+                        shrink_video(bin, preset, input, &out, &cancel, &mut |frac| {
                             let _ = tx2.send(Event::Progress { idx, frac });
                         })
                     }
@@ -48,6 +55,10 @@ pub fn spawn(files: Vec<PathBuf>, preset: Preset) -> Receiver<Event> {
                     after: file_size(&out),
                     out,
                 },
+                Err(msg) if msg == crate::errors::CANCELLED => {
+                    let _ = tx.send(Event::Cancelled { idx });
+                    break;
+                }
                 Err(msg) => Event::Failed { idx, msg },
             };
             let _ = tx.send(ev);

@@ -158,6 +158,7 @@ pub fn shrink_video(
     preset: Preset,
     input: &Path,
     output: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
     on_progress: &mut dyn FnMut(f32),
 ) -> Result<(), String> {
     use std::io::{BufRead, BufReader};
@@ -187,7 +188,13 @@ pub fn shrink_video(
     let err_thread = std::thread::spawn(move || scan_stderr(stderr, &dur2));
 
     let stdout = child.stdout.take().expect("stdout");
+    let mut cancelled = false;
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            cancelled = true;
+            let _ = child.kill();
+            break;
+        }
         if let Some(us) = parse_progress_us(&line) {
             if let Some(d) = *duration.lock().unwrap() {
                 on_progress((us as f64 / (d * 1e6)).clamp(0.0, 1.0) as f32);
@@ -198,6 +205,11 @@ pub fn shrink_video(
     }
     let status = child.wait().map_err(|_| "Video aracı yanıt vermedi".to_string())?;
     let stderr_tail = err_thread.join().unwrap_or_default();
+
+    if cancelled {
+        let _ = std::fs::remove_file(output);
+        return Err(crate::errors::CANCELLED.into());
+    }
 
     if status.success() && output.exists() {
         Ok(())

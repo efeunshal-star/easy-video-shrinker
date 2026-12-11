@@ -3,7 +3,9 @@ use crate::video::Preset;
 use crate::worker::{self, Event};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 
 /// Bayt sayısını okunur hale getirir: 1536 → "1.5 KB".
 pub fn human_size(bytes: u64) -> String {
@@ -47,6 +49,9 @@ pub struct App {
     preset: Preset,
     rx: Option<Receiver<Event>>,
     finished: bool,
+    /// Çalışan işin dosya sırası → listedeki sıra.
+    job_map: Vec<usize>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl App {
@@ -62,7 +67,14 @@ impl App {
             style.spacing.button_padding = Vec2::new(16.0, 10.0);
             style.spacing.item_spacing = Vec2::new(10.0, 10.0);
         });
-        let mut app = Self { items: Vec::new(), preset: Preset::Instagram, rx: None, finished: false };
+        let mut app = Self {
+            items: Vec::new(),
+            preset: Preset::Instagram,
+            rx: None,
+            finished: false,
+            job_map: Vec::new(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        };
         // Dosyalar exe simgesinin üzerine bırakılırsa listeye eklenir.
         app.add_paths(std::env::args_os().skip(1).map(PathBuf::from).collect());
         app
@@ -77,7 +89,8 @@ impl App {
             return;
         }
         if self.finished {
-            self.items.clear();
+            // Bitmiş dosyaları temizle; durdurulup bekleyenler kalsın.
+            self.items.retain(|i| matches!(i.status, Status::Waiting));
             self.finished = false;
         }
         for p in paths {
@@ -111,25 +124,33 @@ impl App {
     }
 
     fn start(&mut self) {
-        for it in &mut self.items {
-            if classify(&it.path) != MediaKind::Unsupported {
-                it.status = Status::Waiting;
-            }
-        }
-        let files = self.items.iter().map(|i| i.path.clone()).collect();
-        self.rx = Some(worker::spawn(files, self.preset));
+        self.job_map = pending_indices(&self.items);
+        let files = self.job_map.iter().map(|&n| self.items[n].path.clone()).collect();
+        self.cancel = Arc::new(AtomicBool::new(false));
+        self.rx = Some(worker::spawn(files, self.preset, Arc::clone(&self.cancel)));
         self.finished = false;
+    }
+
+    fn stop(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    fn stopping(&self) -> bool {
+        self.running() && self.cancel.load(Ordering::Relaxed)
     }
 
     fn poll(&mut self) {
         let Some(rx) = &self.rx else { return };
         let mut all_done = false;
         while let Ok(ev) = rx.try_recv() {
+            let map = &self.job_map;
+            let at = |idx: usize| map[idx];
             match ev {
-                Event::Started { idx } => self.items[idx].status = Status::Working(0.0),
-                Event::Progress { idx, frac } => self.items[idx].status = Status::Working(frac),
-                Event::Done { idx, out, after, .. } => self.items[idx].status = Status::Done { out, after },
-                Event::Failed { idx, msg } => self.items[idx].status = Status::Failed(msg),
+                Event::Started { idx } => self.items[at(idx)].status = Status::Working(0.0),
+                Event::Progress { idx, frac } => self.items[at(idx)].status = Status::Working(frac),
+                Event::Done { idx, out, after, .. } => self.items[at(idx)].status = Status::Done { out, after },
+                Event::Failed { idx, msg } => self.items[at(idx)].status = Status::Failed(msg),
+                Event::Cancelled { idx } => self.items[at(idx)].status = Status::Waiting,
                 Event::AllDone => all_done = true,
             }
         }
@@ -168,7 +189,17 @@ impl App {
 
 /// Küçültülmeyi bekleyen dosya var mı? ("Küçült" düğmesi buna göre açılır.)
 fn has_pending(items: &[Item]) -> bool {
-    items.iter().any(|i| matches!(i.status, Status::Waiting))
+    !pending_indices(items).is_empty()
+}
+
+/// Küçültülecek (bekleyen) dosyaların sıra numaraları.
+fn pending_indices(items: &[Item]) -> Vec<usize> {
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| matches!(i.status, Status::Waiting))
+        .map(|(n, _)| n)
+        .collect()
 }
 
 fn open_folder(file: &Path) {
@@ -303,25 +334,57 @@ impl eframe::App for App {
                 });
 
                 ui.add_space(6.0);
-                let label = if running { "Küçültülüyor…" } else { "Küçült" };
-                if big_button(ui, label, GREEN, !running && has_pending(&self.items)).clicked() {
-                    self.start();
+                if running {
+                    ui.horizontal(|ui| {
+                        let stop_w = 150.0;
+                        let label = if self.stopping() { "Durduruluyor…" } else { "Küçültülüyor…" };
+                        ui.add_enabled_ui(false, |ui| {
+                            ui.add_sized(
+                                [ui.available_width() - stop_w - 10.0, 52.0],
+                                egui::Button::new(RichText::new(label).size(21.0).color(Color32::WHITE).strong())
+                                    .fill(GREEN)
+                                    .corner_radius(CornerRadius::same(10)),
+                            );
+                        });
+                        let stop = egui::Button::new(RichText::new("■  Durdur").size(19.0).color(Color32::WHITE).strong())
+                            .fill(RED)
+                            .corner_radius(CornerRadius::same(10));
+                        if ui.add_enabled(!self.stopping(), stop.min_size(Vec2::new(stop_w, 52.0))).clicked() {
+                            self.stop();
+                        }
+                    });
+                } else {
+                    let label = if self.finished && has_pending(&self.items) { "Devam et" } else { "Küçült" };
+                    if big_button(ui, label, GREEN, has_pending(&self.items)).clicked() {
+                        self.start();
+                    }
                 }
 
                 if let Some((before, after, ok, fail)) = self.summary() {
                     ui.add_space(4.0);
+                    let stopped = has_pending(&self.items);
+                    let (box_fill, text_color) = if stopped {
+                        (Color32::from_rgb(255, 244, 214), Color32::from_rgb(150, 95, 0))
+                    } else {
+                        (Color32::from_rgb(230, 246, 236), GREEN)
+                    };
                     egui::Frame::new()
-                        .fill(Color32::from_rgb(230, 246, 236))
+                        .fill(box_fill)
                         .corner_radius(CornerRadius::same(10))
                         .inner_margin(12)
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                let mut text = format!("✔ Bitti: {ok} dosya, {} → {}", human_size(before), human_size(after));
+                                let waiting = pending_indices(&self.items).len();
+                                let mut text = if waiting > 0 {
+                                    format!("■ Durduruldu: {ok} dosya bitti, {waiting} dosya bekliyor")
+                                } else {
+                                    format!("✔ Bitti: {ok} dosya, {} → {}", human_size(before), human_size(after))
+                                };
                                 if fail > 0 {
                                     text.push_str(&format!("  ({fail} dosya yapılamadı)"));
                                 }
-                                ui.label(RichText::new(text).strong().color(GREEN));
+                                ui.label(RichText::new(text).strong().color(text_color));
                                 if let Some(out) = self.first_output() {
                                     let out = out.to_path_buf();
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -411,6 +474,17 @@ mod tests {
             item(Status::Failed("Desteklenmeyen dosya".into())),
         ];
         assert!(!has_pending(&finished), "bitmiş liste yeniden küçültülmemeli");
+    }
+
+    #[test]
+    fn only_waiting_files_are_sent_again_after_stop() {
+        let items = [
+            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1 }),
+            item(Status::Waiting),
+            item(Status::Failed("Desteklenmeyen dosya".into())),
+            item(Status::Waiting),
+        ];
+        assert_eq!(pending_indices(&items), vec![1, 3]);
     }
 
     #[test]

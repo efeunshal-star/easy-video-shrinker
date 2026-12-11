@@ -1,6 +1,8 @@
 use kucult::video::Preset;
 use kucult::worker::{spawn, Event, UNSUPPORTED_MSG};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 #[test]
 fn queue_processes_in_order_and_skips_unsupported() {
@@ -18,7 +20,7 @@ fn queue_processes_in_order_and_skips_unsupported() {
         .unwrap()
         .success());
 
-    let rx = spawn(vec![png.clone(), doc, vid.clone()], Preset::Instagram);
+    let rx = spawn(vec![png.clone(), doc, vid.clone()], Preset::Instagram, Arc::new(AtomicBool::new(false)));
     let events: Vec<Event> = rx.iter().filter(|e| !matches!(e, Event::Progress { .. })).collect();
 
     assert_eq!(events.len(), 6, "{events:?}");
@@ -29,4 +31,15 @@ fn queue_processes_in_order_and_skips_unsupported() {
     assert!(matches!(&events[4], Event::Done { idx: 2, out, before, after }
         if out == &d.path().join("klip_kucuk.mp4") && *before > 0 && *after > 0));
     assert_eq!(events[5], Event::AllDone);
+}
+
+#[test]
+fn cancelled_queue_processes_nothing_more() {
+    let d = tempfile::tempdir().unwrap();
+    let png = d.path().join("foto.png");
+    image::RgbImage::new(64, 48).save(&png).unwrap();
+    let rx = spawn(vec![png], Preset::Instagram, Arc::new(AtomicBool::new(true)));
+    let events: Vec<Event> = rx.iter().collect();
+    assert_eq!(events, vec![Event::AllDone]);
+    assert!(!d.path().join("foto_kucuk.jpg").exists());
 }
