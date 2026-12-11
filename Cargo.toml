@@ -12,7 +12,9 @@ name = "Kucult"
 path = "src/main.rs"
 
 [dependencies]
+eframe = "0.38.0"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rfd = "0.18.0"
 
 [dev-dependencies]
 tempfile = "3"
