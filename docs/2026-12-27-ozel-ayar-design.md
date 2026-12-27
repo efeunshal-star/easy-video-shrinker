@@ -21,4 +21,5 @@ Instagram/TikTok ve YouTube düğmelerinin yanına üçüncü bir **"Özel ayar"
   720: 1200, 480: 600, 360: 350.
 - Ses: 128 kbps; toplam bit hızı 400 kbps'den azsa 64 kbps.
 - `-b:v`, `-maxrate` = 1.5×, `-bufsize` = 2× (x264, preset medium).
+- MB/GB, Windows Gezgini ve ekrandaki boyutlarla aynı: 1 MB = 1024×1024 bayt.
 - Video süresi ve boyutu işlemeden önce `ffmpeg -i` çıktısından okunur.

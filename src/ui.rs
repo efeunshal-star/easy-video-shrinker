@@ -1,4 +1,5 @@
 use crate::media::{classify, MediaKind};
+use crate::target::{parse_size_input, Resolution};
 use crate::video::Preset;
 use crate::worker::{self, Event};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
@@ -34,8 +35,10 @@ const MUTED: Color32 = Color32::from_rgb(110, 110, 120);
 enum Status {
     Waiting,
     Working(f32),
-    Done { out: PathBuf, after: u64 },
+    Done { out: PathBuf, after: u64, note: Option<String> },
     Failed(String),
+    /// İşlenmedi ama hata değil (ör. zaten küçük).
+    Skipped(String),
 }
 
 struct Item {
@@ -46,7 +49,8 @@ struct Item {
 
 pub struct App {
     items: Vec<Item>,
-    preset: Preset,
+    mode: Mode,
+    form: CustomForm,
     rx: Option<Receiver<Event>>,
     finished: bool,
     /// Çalışan işin dosya sırası → listedeki sıra.
@@ -69,7 +73,13 @@ impl App {
         });
         let mut app = Self {
             items: Vec::new(),
-            preset: Preset::Instagram,
+            mode: Mode::Instagram,
+            form: CustomForm {
+                resolution: Resolution::P1080,
+                target_on: false,
+                target_text: String::new(),
+                target_gb: false,
+            },
             rx: None,
             finished: false,
             job_map: Vec::new(),
@@ -124,10 +134,11 @@ impl App {
     }
 
     fn start(&mut self) {
+        let Ok(preset) = build_preset(self.mode, &self.form) else { return };
         self.job_map = pending_indices(&self.items);
         let files = self.job_map.iter().map(|&n| self.items[n].path.clone()).collect();
         self.cancel = Arc::new(AtomicBool::new(false));
-        self.rx = Some(worker::spawn(files, self.preset, Arc::clone(&self.cancel)));
+        self.rx = Some(worker::spawn(files, preset, Arc::clone(&self.cancel)));
         self.finished = false;
     }
 
@@ -148,8 +159,10 @@ impl App {
             match ev {
                 Event::Started { idx } => self.items[at(idx)].status = Status::Working(0.0),
                 Event::Progress { idx, frac } => self.items[at(idx)].status = Status::Working(frac),
-                Event::Done { idx, out, after, .. } => self.items[at(idx)].status = Status::Done { out, after },
-                Event::Skipped { idx, msg } => self.items[at(idx)].status = Status::Failed(msg),
+                Event::Done { idx, out, after, note, .. } => {
+                    self.items[at(idx)].status = Status::Done { out, after, note }
+                }
+                Event::Skipped { idx, msg } => self.items[at(idx)].status = Status::Skipped(msg),
                 Event::Failed { idx, msg } => self.items[at(idx)].status = Status::Failed(msg),
                 Event::Cancelled { idx } => self.items[at(idx)].status = Status::Waiting,
                 Event::AllDone => all_done = true,
@@ -161,11 +174,11 @@ impl App {
         }
     }
 
-    fn summary(&self) -> Option<(u64, u64, usize, usize)> {
+    fn summary(&self) -> Option<(u64, u64, usize, usize, usize)> {
         if !self.finished {
             return None;
         }
-        let (mut before, mut after, mut ok, mut fail) = (0, 0, 0, 0);
+        let (mut before, mut after, mut ok, mut fail, mut skipped) = (0, 0, 0, 0, 0);
         for it in &self.items {
             match &it.status {
                 Status::Done { after: a, .. } => {
@@ -174,10 +187,11 @@ impl App {
                     ok += 1;
                 }
                 Status::Failed(_) => fail += 1,
+                Status::Skipped(_) => skipped += 1,
                 _ => {}
             }
         }
-        Some((before, after, ok, fail))
+        Some((before, after, ok, fail, skipped))
     }
 
     fn first_output(&self) -> Option<&Path> {
@@ -189,6 +203,41 @@ impl App {
 }
 
 /// Küçültülmeyi bekleyen dosya var mı? ("Küçült" düğmesi buna göre açılır.)
+/// Ekrandaki üç seçenek.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Instagram,
+    YouTube,
+    Custom,
+}
+
+/// "Özel ayar" alanları.
+#[derive(Debug, Clone, PartialEq)]
+struct CustomForm {
+    resolution: Resolution,
+    target_on: bool,
+    target_text: String,
+    target_gb: bool,
+}
+
+pub const BAD_SIZE_MSG: &str = "Geçerli bir boyut yazın (ör. 500)";
+
+/// Ekrandaki seçimlerden kodlama ayarını üretir; boyut yanlış yazıldıysa Türkçe hata.
+fn build_preset(mode: Mode, form: &CustomForm) -> Result<Preset, String> {
+    match mode {
+        Mode::Instagram => Ok(Preset::Instagram),
+        Mode::YouTube => Ok(Preset::YouTube),
+        Mode::Custom => {
+            let target_bytes = if form.target_on {
+                Some(parse_size_input(&form.target_text, form.target_gb).ok_or(BAD_SIZE_MSG)?)
+            } else {
+                None
+            };
+            Ok(Preset::Custom { resolution: form.resolution, target_bytes })
+        }
+    }
+}
+
 fn has_pending(items: &[Item]) -> bool {
     !pending_indices(items).is_empty()
 }
@@ -323,16 +372,61 @@ impl eframe::App for App {
                 ui.add_space(10.0);
                 ui.label(RichText::new("Nerede paylaşacaksınız?").strong());
                 ui.horizontal(|ui| {
-                    let bw = (ui.available_width() - 10.0) / 2.0;
+                    let bw = (ui.available_width() - 20.0) / 3.0;
                     ui.add_enabled_ui(!running, |ui| {
-                        if choice_button(ui, "Instagram / TikTok", "1080p, en küçük boyut", self.preset == Preset::Instagram, bw).clicked() {
-                            self.preset = Preset::Instagram;
+                        if choice_button(ui, "Instagram / TikTok", "1080p, en küçük boyut", self.mode == Mode::Instagram, bw).clicked() {
+                            self.mode = Mode::Instagram;
                         }
-                        if choice_button(ui, "YouTube", "4K korunur", self.preset == Preset::YouTube, bw).clicked() {
-                            self.preset = Preset::YouTube;
+                        if choice_button(ui, "YouTube", "4K korunur", self.mode == Mode::YouTube, bw).clicked() {
+                            self.mode = Mode::YouTube;
+                        }
+                        if choice_button(ui, "Özel ayar", "Çözünürlük ve boyut", self.mode == Mode::Custom, bw).clicked() {
+                            self.mode = Mode::Custom;
                         }
                     });
                 });
+                if self.mode == Mode::Custom {
+                    egui::Frame::new()
+                        .fill(Color32::WHITE)
+                        .corner_radius(CornerRadius::same(10))
+                        .inner_margin(12)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add_enabled_ui(!running, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new("Çözünürlük:").strong());
+                                    for (res, label) in [
+                                        (Resolution::Original, "Orijinal"),
+                                        (Resolution::P1080, "1080p"),
+                                        (Resolution::P720, "720p"),
+                                        (Resolution::P480, "480p"),
+                                    ] {
+                                        ui.selectable_value(&mut self.form.resolution, res, label);
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut self.form.target_on, RichText::new("Hedef boyut:").strong());
+                                    ui.add_enabled_ui(self.form.target_on, |ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut self.form.target_text)
+                                                .hint_text("ör. 500")
+                                                .desired_width(90.0),
+                                        );
+                                        ui.selectable_value(&mut self.form.target_gb, false, "MB");
+                                        ui.selectable_value(&mut self.form.target_gb, true, "GB");
+                                        ui.label(RichText::new("(her video için)").color(MUTED));
+                                    });
+                                });
+                                if let Err(msg) = build_preset(self.mode, &self.form) {
+                                    if !self.form.target_text.trim().is_empty() {
+                                        ui.label(RichText::new(msg).color(RED));
+                                    } else {
+                                        ui.label(RichText::new("Kaç MB olsun? Bir sayı yazın.").color(MUTED));
+                                    }
+                                }
+                            });
+                        });
+                }
 
                 ui.add_space(6.0);
                 if running {
@@ -356,12 +450,13 @@ impl eframe::App for App {
                     });
                 } else {
                     let label = if self.finished && has_pending(&self.items) { "Devam et" } else { "Küçült" };
-                    if big_button(ui, label, GREEN, has_pending(&self.items)).clicked() {
+                    let settings_ok = build_preset(self.mode, &self.form).is_ok();
+                    if big_button(ui, label, GREEN, has_pending(&self.items) && settings_ok).clicked() {
                         self.start();
                     }
                 }
 
-                if let Some((before, after, ok, fail)) = self.summary() {
+                if let Some((before, after, ok, fail, skipped)) = self.summary() {
                     ui.add_space(4.0);
                     let stopped = has_pending(&self.items);
                     let (box_fill, text_color) = if stopped {
@@ -384,6 +479,9 @@ impl eframe::App for App {
                                 };
                                 if fail > 0 {
                                     text.push_str(&format!("  ({fail} dosya yapılamadı)"));
+                                }
+                                if skipped > 0 {
+                                    text.push_str(&format!("  ({skipped} dosya zaten küçüktü)"));
                                 }
                                 ui.label(RichText::new(text).strong().color(text_color));
                                 if let Some(out) = self.first_output() {
@@ -438,6 +536,9 @@ impl eframe::App for App {
                                             Status::Done { after, .. } => {
                                                 ui.label(RichText::new(format!("✔ {}", human_size(*after))).color(GREEN).strong());
                                             }
+                                            Status::Skipped(msg) => {
+                                                ui.label(RichText::new(format!("– {msg}")).color(MUTED));
+                                            }
                                             Status::Failed(msg) => {
                                                 if !running && !self.finished && ui.small_button("✖ Kaldır").clicked() {
                                                     remove = Some(idx);
@@ -447,6 +548,9 @@ impl eframe::App for App {
                                         }
                                     });
                                 });
+                                if let Status::Done { note: Some(note), .. } = &it.status {
+                                    ui.label(RichText::new(format!("⚠ {note}")).size(15.0).color(Color32::from_rgb(150, 95, 0)));
+                                }
                             });
                         ui.add_space(4.0);
                     }
@@ -471,7 +575,7 @@ mod tests {
         assert!(!has_pending(&[]));
         assert!(has_pending(&[item(Status::Waiting)]));
         let finished = [
-            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1 }),
+            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1, note: None }),
             item(Status::Failed("Desteklenmeyen dosya".into())),
         ];
         assert!(!has_pending(&finished), "bitmiş liste yeniden küçültülmemeli");
@@ -480,12 +584,39 @@ mod tests {
     #[test]
     fn only_waiting_files_are_sent_again_after_stop() {
         let items = [
-            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1 }),
+            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1, note: None }),
             item(Status::Waiting),
             item(Status::Failed("Desteklenmeyen dosya".into())),
             item(Status::Waiting),
         ];
         assert_eq!(pending_indices(&items), vec![1, 3]);
+    }
+
+    fn form(on: bool, text: &str, gb: bool) -> CustomForm {
+        CustomForm { resolution: Resolution::P720, target_on: on, target_text: text.into(), target_gb: gb }
+    }
+
+    #[test]
+    fn platform_modes_ignore_custom_form() {
+        assert_eq!(build_preset(Mode::Instagram, &form(true, "bozuk", false)), Ok(Preset::Instagram));
+        assert_eq!(build_preset(Mode::YouTube, &form(true, "", false)), Ok(Preset::YouTube));
+    }
+
+    #[test]
+    fn custom_mode_without_target_uses_resolution_only() {
+        assert_eq!(
+            build_preset(Mode::Custom, &form(false, "bozuk", false)),
+            Ok(Preset::Custom { resolution: Resolution::P720, target_bytes: None })
+        );
+    }
+
+    #[test]
+    fn custom_mode_with_target_parses_size() {
+        assert_eq!(
+            build_preset(Mode::Custom, &form(true, "1,5", true)),
+            Ok(Preset::Custom { resolution: Resolution::P720, target_bytes: Some(1_610_612_736) })
+        );
+        assert_eq!(build_preset(Mode::Custom, &form(true, "", false)), Err(BAD_SIZE_MSG.to_string()));
     }
 
     #[test]

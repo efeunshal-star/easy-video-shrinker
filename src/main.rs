@@ -5,8 +5,8 @@ fn options(renderer: eframe::Renderer) -> eframe::NativeOptions {
         renderer,
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("Küçült — Video ve Fotoğraf Küçültücü")
-            .with_inner_size([760.0, 720.0])
-            .with_min_inner_size([620.0, 560.0])
+            .with_inner_size([780.0, 800.0])
+            .with_min_inner_size([680.0, 620.0])
             .with_drag_and_drop(true)
             .with_icon(window_icon()),
         ..Default::default()

@@ -21,6 +21,10 @@ küçülten basit bir Windows programı. Kurulum gerekmez: `Kucult.exe` dosyası
 3. Nerede paylaşacağınızı seçin:
    - **Instagram / TikTok** — 1080p, en küçük boyut
    - **YouTube** — 4K korunur, sadece daha verimli sıkıştırılır
+   - **Özel ayar** — çözünürlüğü siz seçersiniz (Orijinal / 1080p / 720p / 480p).
+     İsterseniz **hedef boyut** da yazın (ör. 500 MB): video o boyuta yakın
+     küçültülür. Hedef çok küçükse çözünürlük kendiliğinden düşürülür ve
+     uyarı gösterilir; dosya zaten hedeften küçükse dokunulmaz.
 4. **Küçült** düğmesine basın. Vazgeçerseniz **Durdur**'a basın; yarım kalan
    dosya silinir, **Devam et** ile kaldığı yerden sürer.
 

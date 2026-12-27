@@ -77,12 +77,13 @@ pub fn parse_video_size(stderr_line: &str) -> Option<(u32, u32)> {
 }
 
 /// "500", "1,5", "2.5" gibi yazılan boyutu bayta çevirir (`gb` ise GB, değilse MB).
+/// Windows Gezgini ve ekrandaki boyutlarla aynı olsun diye 1 MB = 1024×1024 bayt.
 pub fn parse_size_input(text: &str, gb: bool) -> Option<u64> {
     let v: f64 = text.trim().replace(',', ".").parse().ok()?;
     if !v.is_finite() || v <= 0.0 {
         return None;
     }
-    let unit = if gb { 1e9 } else { 1e6 };
+    let unit = if gb { 1024.0 * 1024.0 * 1024.0 } else { 1024.0 * 1024.0 };
     Some((v * unit).round() as u64)
 }
 
@@ -151,9 +152,12 @@ mod tests {
 
     #[test]
     fn size_input_accepts_turkish_decimal_comma() {
-        assert_eq!(parse_size_input("500", false), Some(500 * MB));
-        assert_eq!(parse_size_input(" 1,5 ", true), Some(1500 * MB));
-        assert_eq!(parse_size_input("2.5", true), Some(2500 * MB));
+        // Windows Gezgini gibi: 1 MB = 1024×1024, 1 GB = 1024³ bayt.
+        const MIB: u64 = 1024 * 1024;
+        const GIB: u64 = 1024 * MIB;
+        assert_eq!(parse_size_input("500", false), Some(500 * MIB));
+        assert_eq!(parse_size_input(" 1,5 ", true), Some(GIB * 3 / 2));
+        assert_eq!(parse_size_input("2.5", true), Some(GIB * 5 / 2));
         assert_eq!(parse_size_input("", false), None);
         assert_eq!(parse_size_input("abc", false), None);
         assert_eq!(parse_size_input("0", false), None);

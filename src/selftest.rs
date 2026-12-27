@@ -45,7 +45,17 @@ pub fn run_self_test(work_dir: &Path, ffmpeg: &Path) -> Result<String, String> {
         return Err("video 1920x1080 olmadı".into());
     }
 
-    // 2) Büyük fotoğraf üret ve küçült.
+    // 2) Özel ayar: hedef boyut (videonun yarısı) ve 720p.
+    let target = vin / 2;
+    let target_out = dir.join("Çekim Günü 1_hedef.mp4");
+    let preset = Preset::Custom { resolution: crate::target::Resolution::P720, target_bytes: Some(target) };
+    shrink_video(ffmpeg, preset, &video, &target_out, &AtomicBool::new(false), &mut |_| {})?;
+    let tout = size(&target_out);
+    if tout == 0 || tout > target {
+        return Err(format!("hedef boyut tutmadı: hedef {target}, sonuç {tout} bayt"));
+    }
+
+    // 3) Büyük fotoğraf üret ve küçült.
     let photo = dir.join("şenlik fotoğrafı.png");
     image::RgbImage::from_fn(4000, 3000, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]))
         .save(&photo)
@@ -58,7 +68,7 @@ pub fn run_self_test(work_dir: &Path, ffmpeg: &Path) -> Result<String, String> {
     }
 
     Ok(format!(
-        "video: {vin} → {vout} bayt (1920x1080, ilerleme {:.0}%)\nfotoğraf: 4000x3000 → 2048x1536\n",
+        "video: {vin} → {vout} bayt (1920x1080, ilerleme {:.0}%)\nhedef boyut: {target} bayt hedef → {tout} bayt (720p)\nfotoğraf: 4000x3000 → 2048x1536\n",
         last * 100.0
     ))
 }
