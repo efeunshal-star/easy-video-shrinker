@@ -1,37 +1,83 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::target::Resolution;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preset {
     Instagram,
     YouTube,
+    /// "Özel ayar": seçilen çözünürlük ve isteğe bağlı hedef boyut (bayt, her video için).
+    Custom { resolution: Resolution, target_bytes: Option<u64> },
+}
+
+/// Video kalitesi: sabit kalite (CRF) ya da hedef boyut için ortalama bit hızı (kbps).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rate {
+    Crf(u8),
+    Bitrate(u32),
+}
+
+/// Bir videonun kodlama ayarları.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EncodeSettings {
+    pub short_max: Option<u32>,
+    pub rate: Rate,
+    pub audio_kbps: u32,
+}
+
+impl Preset {
+    /// Hedef boyut hesabı gerektirmeyen temel ayarlar.
+    pub fn base_settings(self) -> EncodeSettings {
+        match self {
+            Preset::Instagram => EncodeSettings { short_max: Some(1080), rate: Rate::Crf(20), audio_kbps: 128 },
+            Preset::YouTube => EncodeSettings { short_max: None, rate: Rate::Crf(20), audio_kbps: 192 },
+            Preset::Custom { resolution, .. } => {
+                EncodeSettings { short_max: resolution.short_max(), rate: Rate::Crf(20), audio_kbps: 128 }
+            }
+        }
+    }
 }
 
 /// Kısa kenar en fazla 1080, büyütme yok, boyutlar çift.
 pub const SCALE_1080: &str =
     "scale='if(gt(iw,ih),-2,min(1080,iw))':'if(gt(iw,ih),min(1080,ih),-2)'";
 
+/// Kısa kenarı en fazla `short` piksel yapan ffmpeg filtresi (büyütme yok, boyutlar çift).
+pub fn scale_filter(short: u32) -> String {
+    format!("scale='if(gt(iw,ih),-2,min({short},iw))':'if(gt(iw,ih),min({short},ih),-2)'")
+}
+
 pub fn ffmpeg_args(preset: Preset, input: &Path, output: &Path) -> Vec<OsString> {
+    encode_args(&preset.base_settings(), input, output)
+}
+
+pub fn encode_args(settings: &EncodeSettings, input: &Path, output: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-y", "-i"]
         .iter()
         .map(OsString::from)
         .collect();
     a.push(input.as_os_str().to_owned());
-    if preset == Preset::Instagram {
+    if let Some(short) = settings.short_max {
         a.push("-vf".into());
-        a.push(SCALE_1080.into());
+        a.push(scale_filter(short).into());
     }
-    let audio = match preset {
-        Preset::Instagram => "128k",
-        Preset::YouTube => "192k",
-    };
-    for s in [
-        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", audio, "-movflags", "+faststart",
-        "-progress", "pipe:1", "-nostats",
-    ] {
-        a.push(s.into());
+    let mut push = |items: &[String]| a.extend(items.iter().map(OsString::from));
+    push(&["-c:v".into(), "libx264".into(), "-preset".into(), "medium".into()]);
+    match settings.rate {
+        Rate::Crf(crf) => push(&["-crf".into(), crf.to_string()]),
+        Rate::Bitrate(k) => push(&[
+            "-b:v".into(), format!("{k}k"),
+            "-maxrate".into(), format!("{}k", k * 3 / 2),
+            "-bufsize".into(), format!("{}k", k * 2),
+        ]),
     }
+    push(&[
+        "-pix_fmt".into(), "yuv420p".into(),
+        "-c:a".into(), "aac".into(), "-b:a".into(), format!("{}k", settings.audio_kbps),
+        "-movflags".into(), "+faststart".into(),
+        "-progress".into(), "pipe:1".into(), "-nostats".into(),
+    ]);
     a.push(output.as_os_str().to_owned());
     a
 }
@@ -42,6 +88,42 @@ mod tests {
 
     fn strs(v: &[OsString]) -> Vec<String> {
         v.iter().map(|s| s.to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn scale_filter_matches_1080_constant_and_varies_by_size() {
+        assert_eq!(scale_filter(1080), SCALE_1080);
+        assert_eq!(scale_filter(720), SCALE_1080.replace("1080", "720"));
+    }
+
+    #[test]
+    fn custom_720_uses_720_filter_and_crf() {
+        let p = Preset::Custom { resolution: Resolution::P720, target_bytes: None };
+        let a = strs(&ffmpeg_args(p, Path::new("in.mp4"), Path::new("out.mp4")));
+        let i = a.iter().position(|s| s == "-vf").expect("-vf yok");
+        assert_eq!(a[i + 1], scale_filter(720));
+        assert!(a.contains(&"-crf".to_string()));
+        assert!(a.contains(&"128k".to_string()));
+    }
+
+    #[test]
+    fn custom_original_has_no_scale_filter() {
+        let p = Preset::Custom { resolution: Resolution::Original, target_bytes: None };
+        let a = strs(&ffmpeg_args(p, Path::new("in.mp4"), Path::new("out.mp4")));
+        assert!(!a.contains(&"-vf".to_string()));
+    }
+
+    #[test]
+    fn bitrate_settings_use_average_bitrate_instead_of_crf() {
+        let st = EncodeSettings { short_max: Some(1440), rate: Rate::Bitrate(3000), audio_kbps: 64 };
+        let a = strs(&encode_args(&st, Path::new("in.mp4"), Path::new("out.mp4")));
+        assert!(!a.contains(&"-crf".to_string()));
+        for (flag, val) in [("-b:v", "3000k"), ("-maxrate", "4500k"), ("-bufsize", "6000k"), ("-b:a", "64k")] {
+            let i = a.iter().position(|s| s == flag).unwrap_or_else(|| panic!("{flag} yok"));
+            assert_eq!(a[i + 1], val);
+        }
+        let i = a.iter().position(|s| s == "-vf").unwrap();
+        assert_eq!(a[i + 1], scale_filter(1440));
     }
 
     #[test]
