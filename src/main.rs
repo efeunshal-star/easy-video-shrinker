@@ -25,7 +25,28 @@ fn run(renderer: eframe::Renderer) -> eframe::Result {
     )
 }
 
+/// `Kucult.exe --self-test [sonuç-dosyası]`: pencere açmadan uçtan uca deneme yapar,
+/// sonucu dosyaya yazar; başarılıysa 0, değilse 1 ile çıkar.
+fn self_test(report: std::path::PathBuf) -> ! {
+    let work = std::env::temp_dir().join(format!("kucult-selftest-{}", std::process::id()));
+    let result = kucult::ffmpeg_bin::ffmpeg_path()
+        .and_then(|ffmpeg| kucult::selftest::run_self_test(&work, &ffmpeg));
+    let _ = std::fs::remove_dir_all(&work);
+    let (text, code) = match result {
+        Ok(summary) => (format!("BAŞARILI\n{summary}"), 0),
+        Err(e) => (format!("BAŞARISIZ\n{e}\n"), 1),
+    };
+    let _ = std::fs::write(&report, &text);
+    print!("{text}");
+    std::process::exit(code);
+}
+
 fn main() -> eframe::Result {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--self-test") {
+        let report = args.get(1).map(Into::into).unwrap_or_else(|| "kucult-selftest.txt".into());
+        self_test(report);
+    }
     // Önce modern çizici (DirectX/Vulkan); açılamazsa eski bilgisayarlar için OpenGL.
     match run(eframe::Renderer::Wgpu) {
         Ok(()) => Ok(()),

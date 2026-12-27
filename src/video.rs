@@ -151,6 +151,18 @@ pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Optio
     tail.into_iter().collect()
 }
 
+/// ffmpeg komutu; Windows'ta siyah konsol penceresi açmadan çalışır.
+pub fn ffmpeg_command(ffmpeg: &Path) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new(ffmpeg);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 /// Videoyu ffmpeg ile küçültür. `on_progress` 0.0–1.0 arası değer alır.
 /// Başarısız olursa yarım kalan çıktı dosyası silinir.
 pub fn shrink_video(
@@ -162,19 +174,14 @@ pub fn shrink_video(
     on_progress: &mut dyn FnMut(f32),
 ) -> Result<(), String> {
     use std::io::{BufRead, BufReader};
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::{Arc, Mutex};
 
-    let mut cmd = Command::new(ffmpeg);
+    let mut cmd = ffmpeg_command(ffmpeg);
     cmd.args(ffmpeg_args(preset, input, output))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let mut child = cmd
         .spawn()
         .map_err(|_| "Video aracı başlatılamadı".to_string())?;

@@ -4,6 +4,14 @@ Kameranın çektiği 4K video ve fotoğrafları sosyal medyaya yüklemeden önce
 küçülten basit bir Windows programı. Kurulum gerekmez: `Kucult.exe` dosyasına
 çift tıklamak yeterli.
 
+## İndirme
+
+**[Kucult.exe'yi indir](https://github.com/efeunshal-star/kucult/releases/latest/download/Kucult.exe)**
+(her zaman en son sürüm). Önceki sürümler: [Releases](https://github.com/efeunshal-star/kucult/releases).
+
+İlk açılışta Windows "bilgisayarınızı korudu" uyarısı verebilir:
+**Ek bilgi → Yine de çalıştır** deyin.
+
 ## Kullanım
 
 1. `Kucult.exe`'yi açın.
@@ -27,7 +35,10 @@ Desteklenen dosyalar: mp4, mov, mkv, avi, m4v, mts, m2ts, jpg, jpeg, png, webp.
 ## Geliştirici notları
 
 - Linux'ta test: `cargo test` (sistemde `ffmpeg` ve `ffprobe` gerekir).
-- Windows exe: `./build-windows.sh` → `dist/Kucult.exe`
+- Otomatik derleme: `main` dalına her gönderimde GitHub Actions exe'yi derler,
+  bir Windows makinesinde `Kucult.exe --self-test` ile dener ve yeni bir sürüm
+  yayınlar (`.github/workflows/build.yml`).
+- Windows exe (elle): `./build-windows.sh` → `dist/Kucult.exe`
   (mingw-w64, `rustup target add x86_64-pc-windows-gnu`, curl, unzip, zstd gerekir).
 - Simge: `assets/icon.png` / `assets/icon.ico` (`python3 assets/make_icon.py assets` ile yeniden üretilir).
 - ffmpeg (GPL, BtbN derlemesi) zstd ile sıkıştırılıp exe'ye gömülür, ilk

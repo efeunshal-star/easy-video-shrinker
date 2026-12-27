@@ -1,0 +1,104 @@
+# Kucult.exe'yi otomatik derler, Windows'ta dener ve "Releases" sayfasına koyar.
+#  - Her gönderimde (push) ve pull request'te: derle + test et + Windows'ta dene.
+#  - Sadece main dalına gönderimde: yeni sürüm (release) yayınla.
+name: Derle ve yayınla
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Derle ve test et (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64 zstd ffmpeg
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Ay bilgisi (ffmpeg önbelleği için)
+        id: month
+        run: echo "value=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: ffmpeg önbelleği
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: ffmpeg-win64-${{ steps.month.outputs.value }}
+
+      - name: Testler
+        run: cargo test --locked
+
+      - name: Windows exe'sini derle
+        run: ./build-windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kucult
+          path: |
+            dist/Kucult.exe
+            dist/FFMPEG-LICENSE.txt
+          if-no-files-found: error
+
+  windows-test:
+    name: Windows'ta dene
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kucult
+
+      - name: Kucult.exe --self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\Kucult.exe -ArgumentList '--self-test','selftest.txt' -Wait -PassThru
+          if (Test-Path selftest.txt) { Get-Content selftest.txt -Encoding utf8 }
+          if ($p.ExitCode -ne 0) { throw "Kendi kendine test başarısız (çıkış kodu $($p.ExitCode))" }
+
+  release:
+    name: Sürüm yayınla
+    needs: windows-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kucult
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Küçült 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: |
+            Kucult.exe
+            FFMPEG-LICENSE.txt
+          body: |
+            **İndirmek için:** aşağıdaki **Kucult.exe** dosyasına tıklayın.
+
+            İlk açılışta Windows "bilgisayarınızı korudu" uyarısı verebilir:
+            **Ek bilgi → Yine de çalıştır** deyin.
+
+            Bu sürüm otomatik olarak derlendi ve bir Windows bilgisayarında
+            denendi (video ve fotoğraf küçültme).
