@@ -6,3 +6,4 @@ pub mod worker;
 pub mod ui;
 pub mod errors;
 pub mod selftest;
+pub mod target;
