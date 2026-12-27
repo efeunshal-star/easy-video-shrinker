@@ -25,11 +25,11 @@ fn queue_processes_in_order_and_skips_unsupported() {
 
     assert_eq!(events.len(), 6, "{events:?}");
     assert_eq!(events[0], Event::Started { idx: 0 });
-    assert!(matches!(&events[1], Event::Done { idx: 0, out, .. } if out == &d.path().join("foto_kucuk.jpg")));
+    assert!(matches!(&events[1], Event::Done { idx: 0, out, .. } if out == &d.path().join("foto_small.jpg")));
     assert_eq!(events[2], Event::Failed { idx: 1, msg: UNSUPPORTED_MSG.into() });
     assert_eq!(events[3], Event::Started { idx: 2 });
     assert!(matches!(&events[4], Event::Done { idx: 2, out, before, after, .. }
-        if out == &d.path().join("klip_kucuk.mp4") && *before > 0 && *after > 0));
+        if out == &d.path().join("klip_small.mp4") && *before > 0 && *after > 0));
     assert_eq!(events[5], Event::AllDone);
 }
 
@@ -41,7 +41,7 @@ fn cancelled_queue_processes_nothing_more() {
     let rx = spawn(vec![png], Preset::Instagram, Arc::new(AtomicBool::new(true)));
     let events: Vec<Event> = rx.iter().collect();
     assert_eq!(events, vec![Event::AllDone]);
-    assert!(!d.path().join("foto_kucuk.jpg").exists());
+    assert!(!d.path().join("foto_small.jpg").exists());
 }
 
 #[test]

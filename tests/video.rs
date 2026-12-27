@@ -159,7 +159,7 @@ fn too_small_target_lowers_resolution_and_warns() {
     let out = i.with_file_name("uzun_kucuk.mp4");
     let r = shrink_video(Path::new("ffmpeg"), custom(Resolution::Original, 300_000), &i, &out, &AtomicBool::new(false), &mut |_| {});
     match r {
-        Ok(VideoOutcome::Done { note: Some(n) }) => assert!(n.contains("kalite"), "{n}"),
+        Ok(VideoOutcome::Done { note: Some(n) }) => assert!(n.contains("quality"), "{n}"),
         other => panic!("uyarı bekleniyordu: {other:?}"),
     }
     assert_eq!(dims(&out), (640, 360));

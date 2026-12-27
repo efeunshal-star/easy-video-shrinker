@@ -1,9 +1,9 @@
-//! Hocaların anlayacağı Türkçe hata mesajları.
+//! Plain-language error messages for non-technical users.
 
-pub const DISK_FULL: &str = "Diskte yer kalmadı";
-pub const NO_PERMISSION: &str = "Bu klasöre kaydedilemiyor (yazma izni yok)";
-pub const VIDEO_CORRUPT: &str = "Video işlenemedi (dosya bozuk olabilir)";
-pub const CANCELLED: &str = "Durduruldu";
+pub const DISK_FULL: &str = "The disk is full";
+pub const NO_PERMISSION: &str = "Can't save to this folder (no write permission)";
+pub const VIDEO_CORRUPT: &str = "Couldn't process the video (the file may be damaged)";
+pub const CANCELLED: &str = "Stopped";
 
 /// ffmpeg'in son stderr satırlarına bakarak mesaj seçer.
 pub fn ffmpeg_error_message(stderr_tail: &str) -> String {
@@ -55,6 +55,6 @@ mod tests {
         assert_eq!(io_error_message(&Error::from(ErrorKind::StorageFull), "x"), DISK_FULL);
         assert_eq!(io_error_message(&Error::from(ErrorKind::PermissionDenied), "x"), NO_PERMISSION);
         assert_eq!(io_error_message(&Error::from(ErrorKind::ReadOnlyFilesystem), "x"), NO_PERMISSION);
-        assert_eq!(io_error_message(&Error::from(ErrorKind::NotFound), "Fotoğraf açılamadı"), "Fotoğraf açılamadı");
+        assert_eq!(io_error_message(&Error::from(ErrorKind::NotFound), "Couldn't open the photo"), "Couldn't open the photo");
     }
 }

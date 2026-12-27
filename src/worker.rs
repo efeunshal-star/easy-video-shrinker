@@ -20,7 +20,7 @@ pub enum Event {
     AllDone,
 }
 
-pub const UNSUPPORTED_MSG: &str = "Desteklenmeyen dosya";
+pub const UNSUPPORTED_MSG: &str = "Unsupported file";
 
 /// Dosyaları ayrı bir iş parçacığında sırayla küçültür; olayları kanala yollar.
 pub fn spawn(files: Vec<PathBuf>, preset: Preset, cancel: Arc<AtomicBool>) -> Receiver<Event> {

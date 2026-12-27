@@ -242,7 +242,7 @@ pub enum VideoOutcome {
     AlreadySmall,
 }
 
-pub const ALREADY_SMALL_MSG: &str = "Dosya zaten bu boyuttan küçük";
+pub const ALREADY_SMALL_MSG: &str = "Already smaller than the target";
 
 /// ffmpeg komutu; Windows'ta siyah konsol penceresi açmadan çalışır.
 pub fn ffmpeg_command(ffmpeg: &Path) -> std::process::Command {
@@ -275,9 +275,9 @@ pub fn shrink_video(
             let (duration, (w, h)) = probe_video(ffmpeg, input)?;
             let plan = crate::target::plan_target(target, duration, w.min(h), resolution.short_max());
             let note = if plan.low_quality {
-                Some("Hedef boyut bu video için çok küçük, kalite düşük olabilir".to_string())
+                Some("Target size is very small for this video; quality may be low".to_string())
             } else {
-                plan.lowered_to.map(|p| format!("Hedefe sığması için {p}p'ye düşürüldü"))
+                plan.lowered_to.map(|p| format!("Lowered to {p}p to fit the target"))
             };
             let settings = EncodeSettings {
                 short_max: plan.short_max,
@@ -300,7 +300,7 @@ pub fn probe_video(ffmpeg: &Path, input: &Path) -> Result<(f64, (u32, u32)), Str
         .arg(input)
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|_| "Video aracı başlatılamadı".to_string())?;
+        .map_err(|_| "Couldn't start the video tool".to_string())?;
     let text = String::from_utf8_lossy(&out.stderr);
     let duration = text.lines().find_map(parse_duration);
     let size = text.lines().find_map(crate::target::parse_video_size);
@@ -329,7 +329,7 @@ fn run_encode(
         .stderr(Stdio::piped());
     let mut child = cmd
         .spawn()
-        .map_err(|_| "Video aracı başlatılamadı".to_string())?;
+        .map_err(|_| "Couldn't start the video tool".to_string())?;
 
     #[cfg(windows)]
     attach_to_kill_on_exit_job(&child);
@@ -355,7 +355,7 @@ fn run_encode(
             on_progress(1.0);
         }
     }
-    let status = child.wait().map_err(|_| "Video aracı yanıt vermedi".to_string())?;
+    let status = child.wait().map_err(|_| "The video tool stopped responding".to_string())?;
     let stderr_tail = err_thread.join().unwrap_or_default();
 
     if cancelled {

@@ -10,9 +10,9 @@ use image::{DynamicImage, ImageDecoder, ImageReader};
 /// Uzun kenarı en fazla 2048 px olacak şekilde küçültür (büyütmez), EXIF yönünü
 /// uygular ve JPEG (kalite 85) olarak kaydeder.
 pub fn shrink_photo(input: &Path, output: &Path) -> Result<(), String> {
-    const READ_ERR: &str = "Fotoğraf okunamadı (dosya bozuk olabilir)";
+    const READ_ERR: &str = "Couldn't read the photo (the file may be damaged)";
     let mut decoder = ImageReader::open(input)
-        .map_err(|_| "Fotoğraf açılamadı".to_string())?
+        .map_err(|_| "Couldn't open the photo".to_string())?
         .with_guessed_format()
         .map_err(|_| READ_ERR.to_string())?
         .into_decoder()
@@ -29,16 +29,16 @@ pub fn shrink_photo(input: &Path, output: &Path) -> Result<(), String> {
     let write = || -> Result<(), String> {
         use crate::errors::io_error_message;
         let file = std::fs::File::create(output)
-            .map_err(|e| io_error_message(&e, "Çıktı dosyası yazılamadı"))?;
+            .map_err(|e| io_error_message(&e, "Couldn't write the output file"))?;
         let mut w = std::io::BufWriter::new(file);
         JpegEncoder::new_with_quality(&mut w, JPEG_QUALITY)
             .encode_image(&rgb)
             .map_err(|e| match e {
-                image::ImageError::IoError(io) => io_error_message(&io, "Fotoğraf kaydedilemedi"),
-                _ => "Fotoğraf kaydedilemedi".to_string(),
+                image::ImageError::IoError(io) => io_error_message(&io, "Couldn't save the photo"),
+                _ => "Couldn't save the photo".to_string(),
             })?;
         use std::io::Write;
-        w.flush().map_err(|e| io_error_message(&e, "Fotoğraf kaydedilemedi"))
+        w.flush().map_err(|e| io_error_message(&e, "Couldn't save the photo"))
     };
     write().inspect_err(|_| {
         let _ = std::fs::remove_file(output);

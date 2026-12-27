@@ -111,7 +111,7 @@ impl App {
                 v.retain(|f| {
                     f.is_file()
                         && classify(f) != MediaKind::Unsupported
-                        && !f.file_stem().is_some_and(|s| s.to_string_lossy().contains("_kucuk"))
+                        && !f.file_stem().is_some_and(|s| s.to_string_lossy().contains("_small"))
                 });
                 v.sort();
                 v
@@ -220,7 +220,7 @@ struct CustomForm {
     target_gb: bool,
 }
 
-pub const BAD_SIZE_MSG: &str = "Geçerli bir boyut yazın (ör. 500)";
+pub const BAD_SIZE_MSG: &str = "Enter a valid size (e.g. 500)";
 
 /// Ekrandaki seçimlerden kodlama ayarını üretir; boyut yanlış yazıldıysa Türkçe hata.
 fn build_preset(mode: Mode, form: &CustomForm) -> Result<Preset, String> {
@@ -316,7 +316,7 @@ impl eframe::App for App {
         egui::Panel::bottom("imza").show_separator_line(false).show(root, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(4.0);
-                ui.label(RichText::new("Efekan Ünsal tarafından yapılmıştır").size(13.0).color(MUTED));
+                ui.label(RichText::new("Made by Efekan Ünsal").size(13.0).color(MUTED));
                 ui.add_space(4.0);
             });
         });
@@ -324,8 +324,8 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(Color32::from_rgb(245, 246, 250)).inner_margin(24))
             .show(root, |ui| {
-                ui.heading(RichText::new("Video ve Fotoğraf Küçültücü").strong());
-                ui.label(RichText::new("Sosyal medyaya yüklemeden önce dosyalarınızı küçültün.").color(MUTED));
+                ui.heading(RichText::new("Video & Photo Shrinker").strong());
+                ui.label(RichText::new("Make your files smaller before sharing them on social media.").color(MUTED));
                 ui.add_space(8.0);
 
                 // Sürükle-bırak alanı
@@ -341,18 +341,18 @@ impl eframe::App for App {
                         ui.set_width(w - 40.0);
                         ui.vertical_centered(|ui| {
                             ui.label(RichText::new("⬇").size(34.0).color(ACCENT));
-                            ui.label(RichText::new("Video ve fotoğrafları buraya sürükleyin").size(20.0).strong());
-                            ui.label(RichText::new("ya da aşağıdaki düğmelerle seçin").color(MUTED));
+                            ui.label(RichText::new("Drag videos and photos here").size(20.0).strong());
+                            ui.label(RichText::new("or pick them with the buttons below").color(MUTED));
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 let bw = (ui.available_width() - 10.0) / 2.0;
-                                let single = ui.add_enabled(!running, egui::Button::new("📄  Bir dosya seç")
+                                let single = ui.add_enabled(!running, egui::Button::new("📄  Choose a file")
                                     .min_size(Vec2::new(bw, 44.0)).corner_radius(CornerRadius::same(8)));
-                                let multi = ui.add_enabled(!running, egui::Button::new("📁  Birden çok dosya seç")
+                                let multi = ui.add_enabled(!running, egui::Button::new("📁  Choose several files")
                                     .min_size(Vec2::new(bw, 44.0)).corner_radius(CornerRadius::same(8)));
                                 let dialog = || rfd::FileDialog::new()
-                                    .set_title("Dosya seçin")
-                                    .add_filter("Video ve fotoğraf",
+                                    .set_title("Choose files")
+                                    .add_filter("Videos and photos",
                                         &["mp4", "mov", "mkv", "avi", "m4v", "mts", "m2ts", "jpg", "jpeg", "png", "webp",
                                           "MP4", "MOV", "JPG", "JPEG", "PNG"]);
                                 if single.clicked() {
@@ -370,17 +370,17 @@ impl eframe::App for App {
                     });
 
                 ui.add_space(10.0);
-                ui.label(RichText::new("Nerede paylaşacaksınız?").strong());
+                ui.label(RichText::new("Where will you share it?").strong());
                 ui.horizontal(|ui| {
                     let bw = (ui.available_width() - 20.0) / 3.0;
                     ui.add_enabled_ui(!running, |ui| {
-                        if choice_button(ui, "Instagram / TikTok", "1080p, en küçük boyut", self.mode == Mode::Instagram, bw).clicked() {
+                        if choice_button(ui, "Instagram / TikTok", "1080p, smallest size", self.mode == Mode::Instagram, bw).clicked() {
                             self.mode = Mode::Instagram;
                         }
-                        if choice_button(ui, "YouTube", "4K korunur", self.mode == Mode::YouTube, bw).clicked() {
+                        if choice_button(ui, "YouTube", "Keeps 4K", self.mode == Mode::YouTube, bw).clicked() {
                             self.mode = Mode::YouTube;
                         }
-                        if choice_button(ui, "Özel ayar", "Çözünürlük ve boyut", self.mode == Mode::Custom, bw).clicked() {
+                        if choice_button(ui, "Custom", "Resolution and size", self.mode == Mode::Custom, bw).clicked() {
                             self.mode = Mode::Custom;
                         }
                     });
@@ -394,9 +394,9 @@ impl eframe::App for App {
                             ui.set_width(ui.available_width());
                             ui.add_enabled_ui(!running, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new("Çözünürlük:").strong());
+                                    ui.label(RichText::new("Resolution:").strong());
                                     for (res, label) in [
-                                        (Resolution::Original, "Orijinal"),
+                                        (Resolution::Original, "Original"),
                                         (Resolution::P1080, "1080p"),
                                         (Resolution::P720, "720p"),
                                         (Resolution::P480, "480p"),
@@ -405,23 +405,23 @@ impl eframe::App for App {
                                     }
                                 });
                                 ui.horizontal(|ui| {
-                                    ui.checkbox(&mut self.form.target_on, RichText::new("Hedef boyut:").strong());
+                                    ui.checkbox(&mut self.form.target_on, RichText::new("Target size:").strong());
                                     ui.add_enabled_ui(self.form.target_on, |ui| {
                                         ui.add(
                                             egui::TextEdit::singleline(&mut self.form.target_text)
-                                                .hint_text("ör. 500")
-                                                .desired_width(90.0),
+                                                .hint_text("e.g. 500")
+                                                .desired_width(120.0),
                                         );
                                         ui.selectable_value(&mut self.form.target_gb, false, "MB");
                                         ui.selectable_value(&mut self.form.target_gb, true, "GB");
-                                        ui.label(RichText::new("(her video için)").color(MUTED));
+                                        ui.label(RichText::new("(per video)").color(MUTED));
                                     });
                                 });
                                 if let Err(msg) = build_preset(self.mode, &self.form) {
                                     if !self.form.target_text.trim().is_empty() {
                                         ui.label(RichText::new(msg).color(RED));
                                     } else {
-                                        ui.label(RichText::new("Kaç MB olsun? Bir sayı yazın.").color(MUTED));
+                                        ui.label(RichText::new("How many MB? Type a number.").color(MUTED));
                                     }
                                 }
                             });
@@ -432,7 +432,7 @@ impl eframe::App for App {
                 if running {
                     ui.horizontal(|ui| {
                         let stop_w = 150.0;
-                        let label = if self.stopping() { "Durduruluyor…" } else { "Küçültülüyor…" };
+                        let label = if self.stopping() { "Stopping…" } else { "Shrinking…" };
                         ui.add_enabled_ui(false, |ui| {
                             ui.add_sized(
                                 [ui.available_width() - stop_w - 10.0, 52.0],
@@ -441,7 +441,7 @@ impl eframe::App for App {
                                     .corner_radius(CornerRadius::same(10)),
                             );
                         });
-                        let stop = egui::Button::new(RichText::new("■  Durdur").size(19.0).color(Color32::WHITE).strong())
+                        let stop = egui::Button::new(RichText::new("■  Stop").size(19.0).color(Color32::WHITE).strong())
                             .fill(RED)
                             .corner_radius(CornerRadius::same(10));
                         if ui.add_enabled(!self.stopping(), stop.min_size(Vec2::new(stop_w, 52.0))).clicked() {
@@ -449,7 +449,7 @@ impl eframe::App for App {
                         }
                     });
                 } else {
-                    let label = if self.finished && has_pending(&self.items) { "Devam et" } else { "Küçült" };
+                    let label = if self.finished && has_pending(&self.items) { "Continue" } else { "Shrink" };
                     let settings_ok = build_preset(self.mode, &self.form).is_ok();
                     if big_button(ui, label, GREEN, has_pending(&self.items) && settings_ok).clicked() {
                         self.start();
@@ -473,21 +473,21 @@ impl eframe::App for App {
                             ui.horizontal(|ui| {
                                 let waiting = pending_indices(&self.items).len();
                                 let mut text = if waiting > 0 {
-                                    format!("■ Durduruldu: {ok} dosya bitti, {waiting} dosya bekliyor")
+                                    format!("■ Stopped: {ok} done, {waiting} waiting")
                                 } else {
-                                    format!("✔ Bitti: {ok} dosya, {} → {}", human_size(before), human_size(after))
+                                    format!("✔ Done: {ok} file(s), {} → {}", human_size(before), human_size(after))
                                 };
                                 if fail > 0 {
-                                    text.push_str(&format!("  ({fail} dosya yapılamadı)"));
+                                    text.push_str(&format!("  ({fail} failed)"));
                                 }
                                 if skipped > 0 {
-                                    text.push_str(&format!("  ({skipped} dosya zaten küçüktü)"));
+                                    text.push_str(&format!("  ({skipped} already small)"));
                                 }
                                 ui.label(RichText::new(text).strong().color(text_color));
                                 if let Some(out) = self.first_output() {
                                     let out = out.to_path_buf();
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button("📂  Klasörü aç").clicked() {
+                                        if ui.button("📂  Open folder").clicked() {
                                             open_folder(&out);
                                         }
                                     });
@@ -519,16 +519,16 @@ impl eframe::App for App {
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                         match &it.status {
                                             Status::Waiting => {
-                                                if !running && ui.small_button("✖ Kaldır").clicked() {
+                                                if !running && ui.small_button("✖ Remove").clicked() {
                                                     remove = Some(idx);
                                                 }
-                                                ui.label(RichText::new("Bekliyor").color(MUTED));
+                                                ui.label(RichText::new("Waiting").color(MUTED));
                                             }
                                             Status::Working(f) => {
                                                 let text = if *f > 0.0 {
                                                     format!("%{:.0}", f * 100.0)
                                                 } else {
-                                                    "İşleniyor…".to_string()
+                                                    "Working…".to_string()
                                                 };
                                                 ui.label(RichText::new(text).color(ACCENT).strong());
                                                 ui.add(egui::Spinner::new().size(20.0).color(ACCENT));
@@ -540,7 +540,7 @@ impl eframe::App for App {
                                                 ui.label(RichText::new(format!("– {msg}")).color(MUTED));
                                             }
                                             Status::Failed(msg) => {
-                                                if !running && !self.finished && ui.small_button("✖ Kaldır").clicked() {
+                                                if !running && !self.finished && ui.small_button("✖ Remove").clicked() {
                                                     remove = Some(idx);
                                                 }
                                                 ui.label(RichText::new(format!("✖ {msg}")).color(RED));
@@ -575,8 +575,8 @@ mod tests {
         assert!(!has_pending(&[]));
         assert!(has_pending(&[item(Status::Waiting)]));
         let finished = [
-            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1, note: None }),
-            item(Status::Failed("Desteklenmeyen dosya".into())),
+            item(Status::Done { out: PathBuf::from("a_small.mp4"), after: 1, note: None }),
+            item(Status::Failed("Unsupported file".into())),
         ];
         assert!(!has_pending(&finished), "bitmiş liste yeniden küçültülmemeli");
     }
@@ -584,9 +584,9 @@ mod tests {
     #[test]
     fn only_waiting_files_are_sent_again_after_stop() {
         let items = [
-            item(Status::Done { out: PathBuf::from("a_kucuk.mp4"), after: 1, note: None }),
+            item(Status::Done { out: PathBuf::from("a_small.mp4"), after: 1, note: None }),
             item(Status::Waiting),
-            item(Status::Failed("Desteklenmeyen dosya".into())),
+            item(Status::Failed("Unsupported file".into())),
             item(Status::Waiting),
         ];
         assert_eq!(pending_indices(&items), vec![1, 3]);

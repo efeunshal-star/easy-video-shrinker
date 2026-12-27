@@ -24,7 +24,7 @@ pub fn classify(path: &Path) -> MediaKind {
     }
 }
 
-/// Orijinalin yanına `ad_kucuk.ext` yolu; varsa `ad_kucuk_2.ext`, `_3`...
+/// Path next to the original: `name_small.ext`; if taken, `name_small_2.ext`, `_3`...
 pub fn output_path(input: &Path, kind: MediaKind) -> PathBuf {
     let ext = match kind {
         MediaKind::Photo => "jpg",
@@ -35,10 +35,10 @@ pub fn output_path(input: &Path, kind: MediaKind) -> PathBuf {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "dosya".into());
     let dir = input.parent().unwrap_or_else(|| Path::new(""));
-    let mut candidate = dir.join(format!("{stem}_kucuk.{ext}"));
+    let mut candidate = dir.join(format!("{stem}_small.{ext}"));
     let mut n = 2;
     while candidate.exists() {
-        candidate = dir.join(format!("{stem}_kucuk_{n}.{ext}"));
+        candidate = dir.join(format!("{stem}_small_{n}.{ext}"));
         n += 1;
     }
     candidate
@@ -62,11 +62,11 @@ mod tests {
     fn output_path_adds_suffix_and_extension() {
         assert_eq!(
             output_path(Path::new("/x/Çekim 1.MOV"), MediaKind::Video),
-            PathBuf::from("/x/Çekim 1_kucuk.mp4")
+            PathBuf::from("/x/Çekim 1_small.mp4")
         );
         assert_eq!(
             output_path(Path::new("/x/f.png"), MediaKind::Photo),
-            PathBuf::from("/x/f_kucuk.jpg")
+            PathBuf::from("/x/f_small.jpg")
         );
     }
 
@@ -74,9 +74,9 @@ mod tests {
     fn output_path_avoids_existing_files() {
         let d = tempfile::tempdir().unwrap();
         let input = d.path().join("v.mp4");
-        std::fs::write(d.path().join("v_kucuk.mp4"), b"x").unwrap();
-        assert_eq!(output_path(&input, MediaKind::Video), d.path().join("v_kucuk_2.mp4"));
-        std::fs::write(d.path().join("v_kucuk_2.mp4"), b"x").unwrap();
-        assert_eq!(output_path(&input, MediaKind::Video), d.path().join("v_kucuk_3.mp4"));
+        std::fs::write(d.path().join("v_small.mp4"), b"x").unwrap();
+        assert_eq!(output_path(&input, MediaKind::Video), d.path().join("v_small_2.mp4"));
+        std::fs::write(d.path().join("v_small_2.mp4"), b"x").unwrap();
+        assert_eq!(output_path(&input, MediaKind::Video), d.path().join("v_small_3.mp4"));
     }
 }

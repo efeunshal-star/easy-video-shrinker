@@ -1,52 +1,67 @@
-# Küçült — Video ve Fotoğraf Küçültücü
+# Kucult — Video & Photo Shrinker
 
-Kameranın çektiği 4K video ve fotoğrafları sosyal medyaya yüklemeden önce
-küçülten basit bir Windows programı. Kurulum gerekmez: `Kucult.exe` dosyasına
-çift tıklamak yeterli.
+A simple Windows app that makes 4K camera videos and photos smaller before you
+share them on social media. No installation: just double-click `Kucult.exe`.
 
-## İndirme
+## Download
 
-**[Kucult.exe'yi indir](https://github.com/efeunshal-star/kucult/releases/latest/download/Kucult.exe)**
-(her zaman en son sürüm). Önceki sürümler: [Releases](https://github.com/efeunshal-star/kucult/releases).
+**[Download Kucult.exe](https://github.com/efeunshal-star/kucult/releases/latest/download/Kucult.exe)**
+(always the latest version). Older versions: [Releases](https://github.com/efeunshal-star/kucult/releases).
 
-İlk açılışta Windows "bilgisayarınızı korudu" uyarısı verebilir:
-**Ek bilgi → Yine de çalıştır** deyin.
+The first time you run it, Windows may show a "Windows protected your PC"
+warning: click **More info → Run anyway**. The app is not code-signed yet.
 
-## Kullanım
+## How to use
 
-1. `Kucult.exe`'yi açın.
-2. Video veya fotoğrafları pencereye sürükleyin ya da
-   **Bir dosya seç** / **Birden çok dosya seç** düğmelerini kullanın.
-   (Dosyaları doğrudan `Kucult.exe` simgesinin üzerine de bırakabilirsiniz.)
-3. Nerede paylaşacağınızı seçin:
-   - **Instagram / TikTok** — 1080p, en küçük boyut
-   - **YouTube** — 4K korunur, sadece daha verimli sıkıştırılır
-   - **Özel ayar** — çözünürlüğü siz seçersiniz (Orijinal / 1080p / 720p / 480p).
-     İsterseniz **hedef boyut** da yazın (ör. 500 MB): video o boyuta yakın
-     küçültülür. Hedef çok küçükse çözünürlük kendiliğinden düşürülür ve
-     uyarı gösterilir; dosya zaten hedeften küçükse dokunulmaz.
-4. **Küçült** düğmesine basın. Vazgeçerseniz **Durdur**'a basın; yarım kalan
-   dosya silinir, **Devam et** ile kaldığı yerden sürer.
+1. Open `Kucult.exe`.
+2. Drag videos or photos into the window, or use **Choose a file** /
+   **Choose several files**. (You can also drop files onto the `Kucult.exe` icon.)
+3. Pick where you will share them:
+   - **Instagram / TikTok** — 1080p, smallest size
+   - **YouTube** — keeps 4K, just compresses more efficiently
+   - **Custom** — choose the resolution yourself (Original / 1080p / 720p / 480p).
+     Optionally set a **target size** (e.g. 500 MB): each video is shrunk to
+     about that size. If the target is too small, the resolution is lowered
+     automatically and a warning is shown; files already below the target are
+     left alone.
+4. Click **Shrink**. Changed your mind? Click **Stop** — the half-finished file
+   is deleted, and **Continue** picks up where it left off.
 
-Küçültülen dosya orijinalin yanına `ad_kucuk.mp4` / `ad_kucuk.jpg` adıyla
-kaydedilir. **Orijinal dosyaya dokunulmaz.**
+The smaller file is saved next to the original as `name_small.mp4` /
+`name_small.jpg`. **The original file is never changed.**
 
-Bir sorun olursa dosyanın yanında Türkçe bir açıklama çıkar (örneğin
-"Diskte yer kalmadı" veya "Bu klasöre kaydedilemiyor").
+If something goes wrong, a plain explanation appears next to the file
+(for example "The disk is full" or "Can't save to this folder").
 
-Desteklenen dosyalar: mp4, mov, mkv, avi, m4v, mts, m2ts, jpg, jpeg, png, webp.
+Supported files: mp4, mov, mkv, avi, m4v, mts, m2ts, jpg, jpeg, png, webp.
 
-## Geliştirici notları
+## What it does under the hood
 
-- Linux'ta test: `cargo test` (sistemde `ffmpeg` ve `ffprobe` gerekir).
-- Otomatik derleme: `main` dalına her gönderimde GitHub Actions exe'yi derler,
-  bir Windows makinesinde `Kucult.exe --self-test` ile dener ve yeni bir sürüm
-  yayınlar (`.github/workflows/build.yml`).
-- Windows exe (elle): `./build-windows.sh` → `dist/Kucult.exe`
-  (mingw-w64, `rustup target add x86_64-pc-windows-gnu`, curl, unzip, zstd gerekir).
-- Simge: `assets/icon.png` / `assets/icon.ico` (`python3 assets/make_icon.py assets` ile yeniden üretilir).
-- ffmpeg (GPL, BtbN derlemesi) zstd ile sıkıştırılıp exe'ye gömülür, ilk
-  açılışta `%TEMP%\kucult-…\ffmpeg.exe` olarak çıkarılır. Lisansı
-  `dist/FFMPEG-LICENSE.txt` dosyasındadır.
+| Setting | Video | Audio |
+|---|---|---|
+| Instagram / TikTok | short side ≤ 1080 px, H.264 CRF 20 | AAC 128 kbps |
+| YouTube | original resolution, H.264 CRF 20 | AAC 192 kbps |
+| Custom | chosen resolution, CRF 20 — or average bitrate computed from the target size (aims at 95% of it) | AAC 128 kbps (64 if the target is tiny) |
+| Photos | long side ≤ 2048 px, JPEG quality 85, EXIF orientation applied | — |
 
-Efekan Ünsal tarafından yapılmıştır.
+Videos are never upscaled. MB/GB use the same units as Windows Explorer
+(1 MB = 1024 × 1024 bytes).
+
+## For developers
+
+- Written in Rust with [egui/eframe](https://github.com/emilk/egui); video work is
+  done by [FFmpeg](https://ffmpeg.org/), which is embedded in the exe
+  (zstd-compressed) and unpacked to `%TEMP%\kucult-…\ffmpeg.exe` on first run.
+- Tests on Linux: `cargo test` (needs `ffmpeg` and `ffprobe` installed).
+- Self-test: `Kucult.exe --self-test [report.txt]` shrinks a generated video and
+  photo without opening a window and exits with 0 on success.
+- Automatic builds: every push to `main` makes GitHub Actions run the tests,
+  cross-compile the exe, run `--self-test` on a real Windows machine and publish
+  a new release (`.github/workflows/build.yml`).
+- Build the Windows exe by hand: `./build-windows.sh` → `dist/Kucult.exe`
+  (needs mingw-w64, `rustup target add x86_64-pc-windows-gnu`, curl, unzip, zstd).
+- Icon: `assets/icon.png` / `assets/icon.ico` (regenerate with
+  `python3 assets/make_icon.py assets`).
+- FFmpeg is GPL-licensed (BtbN build); its license ships as `FFMPEG-LICENSE.txt`.
+
+Made by Efekan Ünsal.

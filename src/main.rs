@@ -4,7 +4,7 @@ fn options(renderer: eframe::Renderer) -> eframe::NativeOptions {
     eframe::NativeOptions {
         renderer,
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Küçült — Video ve Fotoğraf Küçültücü")
+            .with_title("Kucult — Video & Photo Shrinker")
             .with_inner_size([780.0, 800.0])
             .with_min_inner_size([680.0, 620.0])
             .with_drag_and_drop(true)
@@ -19,7 +19,7 @@ fn window_icon() -> eframe::egui::IconData {
 
 fn run(renderer: eframe::Renderer) -> eframe::Result {
     eframe::run_native(
-        "Küçült",
+        "Kucult",
         options(renderer),
         Box::new(|cc| Ok(Box::new(kucult::ui::App::new(cc)))),
     )
@@ -33,8 +33,8 @@ fn self_test(report: std::path::PathBuf) -> ! {
         .and_then(|ffmpeg| kucult::selftest::run_self_test(&work, &ffmpeg));
     let _ = std::fs::remove_dir_all(&work);
     let (text, code) = match result {
-        Ok(summary) => (format!("BAŞARILI\n{summary}"), 0),
-        Err(e) => (format!("BAŞARISIZ\n{e}\n"), 1),
+        Ok(summary) => (format!("PASSED\n{summary}"), 0),
+        Err(e) => (format!("FAILED\n{e}\n"), 1),
     };
     let _ = std::fs::write(&report, &text);
     print!("{text}");

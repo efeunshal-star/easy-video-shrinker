@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 /// Dosya zaten tamsa yeniden yazmaz. Yarım dosya kalmaması için önce geçici
 /// dosyaya yazar, sonra yeniden adlandırır.
 pub fn unpack_binary(compressed: &[u8], dir: &Path, name: &str) -> Result<PathBuf, String> {
-    const ERR: &str = "Video aracı hazırlanamadı";
+    const ERR: &str = "Couldn't prepare the video tool";
     let target = dir.join(name);
     if target.is_file() {
         return Ok(target);
