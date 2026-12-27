@@ -28,7 +28,7 @@ fn queue_processes_in_order_and_skips_unsupported() {
     assert!(matches!(&events[1], Event::Done { idx: 0, out, .. } if out == &d.path().join("foto_kucuk.jpg")));
     assert_eq!(events[2], Event::Failed { idx: 1, msg: UNSUPPORTED_MSG.into() });
     assert_eq!(events[3], Event::Started { idx: 2 });
-    assert!(matches!(&events[4], Event::Done { idx: 2, out, before, after }
+    assert!(matches!(&events[4], Event::Done { idx: 2, out, before, after, .. }
         if out == &d.path().join("klip_kucuk.mp4") && *before > 0 && *after > 0));
     assert_eq!(events[5], Event::AllDone);
 }
@@ -42,4 +42,26 @@ fn cancelled_queue_processes_nothing_more() {
     let events: Vec<Event> = rx.iter().collect();
     assert_eq!(events, vec![Event::AllDone]);
     assert!(!d.path().join("foto_kucuk.jpg").exists());
+}
+
+#[test]
+fn video_already_below_target_is_skipped_not_failed() {
+    use kucult::target::Resolution;
+    let d = tempfile::tempdir().unwrap();
+    let vid = d.path().join("klip.mp4");
+    assert!(Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+               "testsrc=size=320x240:rate=25:duration=1", "-c:v", "libx264", "-preset", "ultrafast"])
+        .arg(&vid)
+        .status()
+        .unwrap()
+        .success());
+    let preset = Preset::Custom { resolution: Resolution::P720, target_bytes: Some(500_000_000) };
+    let rx = spawn(vec![vid], preset, Arc::new(AtomicBool::new(false)));
+    let events: Vec<Event> = rx.iter().filter(|e| !matches!(e, Event::Progress { .. })).collect();
+    assert_eq!(events, vec![
+        Event::Started { idx: 0 },
+        Event::Skipped { idx: 0, msg: kucult::video::ALREADY_SMALL_MSG.into() },
+        Event::AllDone,
+    ]);
 }

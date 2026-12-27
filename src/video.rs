@@ -233,6 +233,17 @@ pub fn scan_stderr(stderr: impl std::io::Read, duration: &std::sync::Mutex<Optio
     tail.into_iter().collect()
 }
 
+/// Video işleminin sonucu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VideoOutcome {
+    /// Küçültüldü; `note` varsa kullanıcıya gösterilecek ek bilgi (ör. çözünürlük düşürüldü).
+    Done { note: Option<String> },
+    /// Dosya zaten hedef boyuttan küçük; işlenmedi.
+    AlreadySmall,
+}
+
+pub const ALREADY_SMALL_MSG: &str = "Dosya zaten bu boyuttan küçük";
+
 /// ffmpeg komutu; Windows'ta siyah konsol penceresi açmadan çalışır.
 pub fn ffmpeg_command(ffmpeg: &Path) -> std::process::Command {
     #[allow(unused_mut)]
@@ -254,13 +265,65 @@ pub fn shrink_video(
     output: &Path,
     cancel: &std::sync::atomic::AtomicBool,
     on_progress: &mut dyn FnMut(f32),
+) -> Result<VideoOutcome, String> {
+    let (settings, note) = match preset {
+        Preset::Custom { resolution, target_bytes: Some(target) } => {
+            let size = std::fs::metadata(input).map(|m| m.len()).unwrap_or(0);
+            if size <= target {
+                return Ok(VideoOutcome::AlreadySmall);
+            }
+            let (duration, (w, h)) = probe_video(ffmpeg, input)?;
+            let plan = crate::target::plan_target(target, duration, w.min(h), resolution.short_max());
+            let note = if plan.low_quality {
+                Some("Hedef boyut bu video için çok küçük, kalite düşük olabilir".to_string())
+            } else {
+                plan.lowered_to.map(|p| format!("Hedefe sığması için {p}p'ye düşürüldü"))
+            };
+            let settings = EncodeSettings {
+                short_max: plan.short_max,
+                rate: Rate::Bitrate(plan.video_kbps),
+                audio_kbps: plan.audio_kbps,
+            };
+            (settings, note)
+        }
+        _ => (preset.base_settings(), None),
+    };
+    run_encode(ffmpeg, &settings, input, output, cancel, on_progress)?;
+    Ok(VideoOutcome::Done { note })
+}
+
+/// Videonun süresini (sn) ve görüntü boyutunu `ffmpeg -i` çıktısından okur.
+pub fn probe_video(ffmpeg: &Path, input: &Path) -> Result<(f64, (u32, u32)), String> {
+    let out = ffmpeg_command(ffmpeg)
+        .arg("-hide_banner")
+        .arg("-i")
+        .arg(input)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|_| "Video aracı başlatılamadı".to_string())?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    let duration = text.lines().find_map(parse_duration);
+    let size = text.lines().find_map(crate::target::parse_video_size);
+    match (duration, size) {
+        (Some(d), Some(s)) if d > 0.0 => Ok((d, s)),
+        _ => Err(crate::errors::VIDEO_CORRUPT.into()),
+    }
+}
+
+fn run_encode(
+    ffmpeg: &Path,
+    settings: &EncodeSettings,
+    input: &Path,
+    output: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    on_progress: &mut dyn FnMut(f32),
 ) -> Result<(), String> {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
     use std::sync::{Arc, Mutex};
 
     let mut cmd = ffmpeg_command(ffmpeg);
-    cmd.args(ffmpeg_args(preset, input, output))
+    cmd.args(encode_args(settings, input, output))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

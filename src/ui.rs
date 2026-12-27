@@ -149,6 +149,7 @@ impl App {
                 Event::Started { idx } => self.items[at(idx)].status = Status::Working(0.0),
                 Event::Progress { idx, frac } => self.items[at(idx)].status = Status::Working(frac),
                 Event::Done { idx, out, after, .. } => self.items[at(idx)].status = Status::Done { out, after },
+                Event::Skipped { idx, msg } => self.items[at(idx)].status = Status::Failed(msg),
                 Event::Failed { idx, msg } => self.items[at(idx)].status = Status::Failed(msg),
                 Event::Cancelled { idx } => self.items[at(idx)].status = Status::Waiting,
                 Event::AllDone => all_done = true,
