@@ -324,7 +324,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(Color32::from_rgb(245, 246, 250)).inner_margin(24))
             .show(root, |ui| {
-                ui.heading(RichText::new("Video & Photo Shrinker").strong());
+                ui.heading(RichText::new("Easy Video Shrinker").strong());
                 ui.label(RichText::new("Make your files smaller before sharing them on social media.").color(MUTED));
                 ui.add_space(8.0);
 

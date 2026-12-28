@@ -1,5 +1,5 @@
-use kucult::video::Preset;
-use kucult::worker::{spawn, Event, UNSUPPORTED_MSG};
+use easy_video_shrinker::video::Preset;
+use easy_video_shrinker::worker::{spawn, Event, UNSUPPORTED_MSG};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ fn cancelled_queue_processes_nothing_more() {
 
 #[test]
 fn video_already_below_target_is_skipped_not_failed() {
-    use kucult::target::Resolution;
+    use easy_video_shrinker::target::Resolution;
     let d = tempfile::tempdir().unwrap();
     let vid = d.path().join("klip.mp4");
     assert!(Command::new("ffmpeg")
@@ -61,7 +61,7 @@ fn video_already_below_target_is_skipped_not_failed() {
     let events: Vec<Event> = rx.iter().filter(|e| !matches!(e, Event::Progress { .. })).collect();
     assert_eq!(events, vec![
         Event::Started { idx: 0 },
-        Event::Skipped { idx: 0, msg: kucult::video::ALREADY_SMALL_MSG.into() },
+        Event::Skipped { idx: 0, msg: easy_video_shrinker::video::ALREADY_SMALL_MSG.into() },
         Event::AllDone,
     ]);
 }

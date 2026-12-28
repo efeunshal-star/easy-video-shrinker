@@ -1,4 +1,4 @@
-//! `Kucult.exe --self-test`: Windows'ta gerçek ffmpeg ile uçtan uca deneme.
+//! `EasyVideoShrinker.exe --self-test`: Windows'ta gerçek ffmpeg ile uçtan uca deneme.
 //! Otomatik derlemede (GitHub Actions) exe'nin Windows'ta çalıştığını doğrular.
 
 use std::path::Path;

@@ -1,14 +1,14 @@
 [package]
-name = "kucult"
+name = "easy-video-shrinker"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "kucult"
+name = "easy_video_shrinker"
 path = "src/lib.rs"
 
 [[bin]]
-name = "Kucult"
+name = "EasyVideoShrinker"
 path = "src/main.rs"
 
 [dependencies]

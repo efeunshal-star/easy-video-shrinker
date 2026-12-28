@@ -1,4 +1,4 @@
-use kucult::selftest::run_self_test;
+use easy_video_shrinker::selftest::run_self_test;
 use std::path::Path;
 
 #[test]

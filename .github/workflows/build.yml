@@ -1,4 +1,4 @@
-# Builds Kucult.exe, tries it on Windows and publishes it on the Releases page.
+# Builds EasyVideoShrinker.exe, tries it on Windows and publishes it on the Releases page.
 #  - Every push and pull request: build + test + Windows self-test.
 #  - Pushes to main only: publish a new release.
 name: Build and release
@@ -50,9 +50,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kucult
+          name: EasyVideoShrinker
           path: |
-            dist/Kucult.exe
+            dist/EasyVideoShrinker.exe
             dist/FFMPEG-LICENSE.txt
           if-no-files-found: error
 
@@ -64,14 +64,44 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Kucult
+          name: EasyVideoShrinker
 
-      - name: Kucult.exe --self-test
+      - name: EasyVideoShrinker.exe --self-test
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath .\Kucult.exe -ArgumentList '--self-test','selftest.txt' -Wait -PassThru
+          $p = Start-Process -FilePath .\EasyVideoShrinker.exe -ArgumentList '--self-test','selftest.txt' -Wait -PassThru
           if (Test-Path selftest.txt) { Get-Content selftest.txt -Encoding utf8 }
           if ($p.ExitCode -ne 0) { throw "Self-test failed (exit code $($p.ExitCode))" }
+
+      # Opens the real window with sample files, for the picture in the README
+      - name: Screenshot
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ff = Get-ChildItem "$env:TEMP\easy-video-shrinker-*\ffmpeg.exe" | Select-Object -First 1
+          & $ff.FullName -v error -f lavfi -i "testsrc2=s=3840x2160:r=30:d=4" -c:v libx264 -b:v 60M -pix_fmt yuv420p "$PWD\beach-4k.mp4"
+          & $ff.FullName -v error -f lavfi -i "testsrc2=s=3840x2160:r=30:d=3" -c:v libx264 -b:v 50M -pix_fmt yuv420p "$PWD\birthday-4k.mov"
+          & $ff.FullName -v error -f lavfi -i "testsrc2=s=6000x4000" -frames:v 1 -q:v 1 "$PWD\sunset.jpg"
+          $p = Start-Process .\EasyVideoShrinker.exe -ArgumentList "$PWD\beach-4k.mp4","$PWD\birthday-4k.mov","$PWD\sunset.jpg" -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class W { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, B; } [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int s); }'
+          $p.Refresh()
+          [W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+          Start-Sleep 2
+          $r = New-Object W+R
+          [W]::DwmGetWindowAttribute($p.MainWindowHandle, 9, [ref]$r, 16) | Out-Null
+          $b = New-Object Drawing.Bitmap ($r.Rr - $r.L), ($r.B - $r.T)
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
+          $b.Save("$PWD\screenshot.png")
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: screenshot.png
+          if-no-files-found: warn
 
   release:
     name: Publish release
@@ -83,19 +113,19 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Kucult
+          name: EasyVideoShrinker
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
-          name: Kucult 0.1.${{ github.run_number }}
+          name: Easy Video Shrinker 0.1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: |
-            Kucult.exe
+            EasyVideoShrinker.exe
             FFMPEG-LICENSE.txt
           body: |
-            **To download:** click **Kucult.exe** below.
+            **To download:** click **EasyVideoShrinker.exe** below.
 
             The first time you run it, Windows may show a "Windows protected
             your PC" warning: click **More info → Run anyway**.

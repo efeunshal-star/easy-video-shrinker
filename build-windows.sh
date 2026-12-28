@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a single-file Kucult.exe for Windows (cross-compiled on Linux).
+# Builds a single-file EasyVideoShrinker.exe for Windows (cross-compiled on Linux).
 # Needs: rustup target x86_64-pc-windows-gnu, mingw-w64, curl, unzip, zstd
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -18,6 +18,6 @@ if [ ! -f vendor/ffmpeg.exe.zst ]; then
 fi
 
 cargo build --release --target x86_64-pc-windows-gnu
-cp target/x86_64-pc-windows-gnu/release/Kucult.exe dist/Kucult.exe
+cp target/x86_64-pc-windows-gnu/release/EasyVideoShrinker.exe dist/EasyVideoShrinker.exe
 cp vendor/FFMPEG-LICENSE.txt dist/FFMPEG-LICENSE.txt
 ls -lh dist/

@@ -1,5 +1,5 @@
-use kucult::target::Resolution;
-use kucult::video::{shrink_video, Preset, VideoOutcome};
+use easy_video_shrinker::target::Resolution;
+use easy_video_shrinker::video::{shrink_video, Preset, VideoOutcome};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -104,7 +104,7 @@ fn cancelled_video_stops_and_leaves_no_output() {
     let i = make_clip(&d.path().join("şenlik klasörü"), "uzun.mp4", 3840, 2160, &[]);
     let out = i.with_file_name("uzun_kucuk.mp4");
     let r = shrink_video(Path::new("ffmpeg"), Preset::YouTube, &i, &out, &AtomicBool::new(true), &mut |_| {});
-    assert_eq!(r, Err(kucult::errors::CANCELLED.to_string()));
+    assert_eq!(r, Err(easy_video_shrinker::errors::CANCELLED.to_string()));
     assert!(!out.exists());
 }
 

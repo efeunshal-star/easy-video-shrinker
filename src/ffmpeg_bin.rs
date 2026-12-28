@@ -38,7 +38,7 @@ pub fn unpack_binary(compressed: &[u8], dir: &Path, name: &str) -> Result<PathBu
 #[cfg(windows)]
 pub fn ffmpeg_path() -> Result<PathBuf, String> {
     static FFMPEG_ZST: &[u8] = include_bytes!("../vendor/ffmpeg.exe.zst");
-    let dir = std::env::temp_dir().join(format!("kucult-{}", FFMPEG_ZST.len()));
+    let dir = std::env::temp_dir().join(format!("easy-video-shrinker-{}", FFMPEG_ZST.len()));
     unpack_binary(FFMPEG_ZST, &dir, "ffmpeg.exe")
 }
 
@@ -57,8 +57,8 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         let zst = compress_to_vec(&data[..], CompressionLevel::Fastest);
-        let p = unpack_binary(&zst, &d.path().join("kucult-x"), "ffmpeg.exe").unwrap();
-        assert_eq!(p, d.path().join("kucult-x").join("ffmpeg.exe"));
+        let p = unpack_binary(&zst, &d.path().join("easy-video-shrinker-x"), "ffmpeg.exe").unwrap();
+        assert_eq!(p, d.path().join("easy-video-shrinker-x").join("ffmpeg.exe"));
         assert_eq!(std::fs::read(&p).unwrap(), data);
     }
 
