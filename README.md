@@ -1,12 +1,20 @@
-# Kucult — Video & Photo Shrinker
+<img src="assets/icon.png" width="96" alt="Kucult icon">
 
-A simple Windows app that makes 4K camera videos and photos smaller before you
-share them on social media. No installation: just double-click `Kucult.exe`.
+# Kucult
 
-## Download
+### Big videos in. Small files out. Ready to share.
 
-**[Download Kucult.exe](https://github.com/efeunshal-star/kucult/releases/latest/download/Kucult.exe)**
-(always the latest version). Older versions: [Releases](https://github.com/efeunshal-star/kucult/releases).
+Your camera shoots 4K. Instagram doesn't need it. Drop in your videos and photos, pick where you will share them, and get smaller copies.
+
+### [⬇ Download for Windows](https://github.com/efeunshal-star/kucult/releases/latest/download/Kucult.exe)
+
+Free. One file, no installation. [Older versions](https://github.com/efeunshal-star/kucult/releases)
+
+- **No settings to learn.** Choose Instagram / TikTok or YouTube and click **Shrink**.
+- **Need a certain size?** Type a target such as 500 MB and Kucult aims for it.
+- **Many files at once.** Drop them all in. Stop and continue whenever you like.
+- **Private.** Everything happens on your computer. Nothing is uploaded.
+- **Your originals stay untouched.** The smaller copy is saved next to them.
 
 The first time you run it, Windows may show a "Windows protected your PC"
 warning: click **More info → Run anyway**. The app is not code-signed yet.
