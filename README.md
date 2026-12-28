@@ -15,7 +15,7 @@ Shrink 4K videos for Instagram, TikTok and YouTube without uploading them anywhe
 
 One file. No installation, no account, no watermark.
 
-<img src="docs/images/screenshot.png" width="620" alt="Easy Video Shrinker window with videos and a photo waiting to be compressed">
+<img src="docs/images/screenshot.png" width="620" alt="Easy Video Shrinker window with two 4K videos waiting to be compressed">
 
 </div>
 
